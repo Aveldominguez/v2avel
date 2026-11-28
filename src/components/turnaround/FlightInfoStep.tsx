@@ -20,7 +20,7 @@ import { useFlightLookup } from '@/hooks/useFlightLookup';
 import { toast } from 'sonner';
 import { ParkingRefreshButton } from './ParkingRefreshButton';
 import { flightNumberVariants, normalizeFlightNumber } from '@/utils/arionParking';
-import { matchAirlineByArionName } from '@/utils/airlineMatch';
+import { matchAirlineByArionName, matchAirlineByFlightNumber, esAviacionPrivada } from '@/utils/airlineMatch';
 import { resolveAircraftModel } from '@/utils/aircraftTypeMatch';
 import { puedeContinuar, tieneNumeroReal } from '@/utils/escalaStart';
 import { supabase } from '@/integrations/supabase/client';
@@ -326,8 +326,19 @@ export const FlightInfoStep: React.FC<FlightInfoStepProps> = ({
 
       const filled = new Set<string>();
 
-      // 1. Aerolínea — cruce con el catálogo (ver utils/airlineMatch)
-      const matchedAirline = matchAirlineByArionName(data.airline_code ?? '', airlinesConCodigo);
+      /*
+       * 1. Aerolínea — cruce con el catálogo (ver utils/airlineMatch).
+       *
+       * Primero por el nombre que manda ARION y, si ese no sirve, POR EL
+       * NÚMERO DE VUELO. Lo segundo hace falta porque hay compañías a las que
+       * ARION llama de otra manera: FedEx llega como «TNT AIRWAYS S.A.» y
+       * Amazon como «ASL AIRLINES», que es quien le vuela. Eran 241 vuelos en
+       * dos meses y medio abriéndose sin aerolínea, y en el caso de FedEx
+       * también sin su juego de campos propio.
+       */
+      const porNombre = matchAirlineByArionName(data.airline_code ?? '', airlinesConCodigo);
+      const matchedAirline = porNombre
+        ?? matchAirlineByFlightNumber(data.flight_number ?? flightNumber ?? '', airlinesConCodigo);
       const resolvedAirline = matchedAirline?.code ?? null;
 
       if (resolvedAirline && !airline) {
@@ -340,7 +351,15 @@ export const FlightInfoStep: React.FC<FlightInfoStepProps> = ({
       // forma de saber si faltaba el vuelo o fallaba el cruce. Con el nombre
       // delante se arregla en el catálogo en vez de a ciegas.
       if (!resolvedAirline && !airline && String(data.airline_code ?? '').trim()) {
-        toast(`ARION dice «${data.airline_code}»: esa aerolínea no está en el catálogo. Elígela a mano.`, { duration: 6000 });
+        // «DEFAULT AIRLINE» con número UFO es aviación privada, no una
+        // compañía que falte en el catálogo. Decir lo segundo mandaba al
+        // agente a buscar una aerolínea que no existe.
+        toast(
+          esAviacionPrivada(data.airline_code ?? '', data.flight_number ?? '')
+            ? 'Este vuelo es de aviación privada: no lo lleva ninguna compañía del catálogo.'
+            : `ARION dice «${data.airline_code}»: esa aerolínea no está en el catálogo. Elígela a mano.`,
+          { duration: 6000 },
+        );
       }
 
       // 2. Modelo de avión

@@ -76,6 +76,20 @@ const porLaMismaPuerta = (url: string, base: string): string => {
 export const hayR2 = (): boolean => baseDeR2().length > 0;
 
 /**
+ * Tope de espera para hablar con la pasarela de fotos.
+ *
+ * Sin él, una petición que no contesta no falla: se queda. Y una firma que
+ * nunca llega deja la foto cargando para siempre, sin aviso y sin reintento.
+ * Diez segundos es de sobra para pedir una firma, que son unos bytes.
+ */
+const TOPE_PASARELA_MS = 10_000;
+
+const corte = (): AbortSignal | undefined =>
+  typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+    ? AbortSignal.timeout(TOPE_PASARELA_MS)
+    : undefined;
+
+/**
  * Extract bucket name and path from a stored URL or path string.
  * Supports old public URLs, the "bucket:path" format and R2 ("r2:path").
  */
@@ -126,6 +140,7 @@ async function firmarEnR2(path: string): Promise<string | null> {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
       body: JSON.stringify({ ruta: path, segundos: SIGNED_URL_EXPIRY }),
+      signal: corte(),
     });
     if (!respuesta.ok) {
       console.warn('[fotos] R2 no quiso firmar', path, respuesta.status);
@@ -223,6 +238,7 @@ export async function borrarDelAlmacen(value: string): Promise<boolean> {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
         body: JSON.stringify({ ruta: parsed.path }),
+        signal: corte(),
       });
       return respuesta.ok;
     } catch (e) {

@@ -167,8 +167,25 @@ export default defineConfig(() => ({
             // La comprobación de conectividad lleva `_probe` y NO se cachea: si
             // se respondiera desde la caché, diríamos que hay servidor justo
             // cuando no lo hay. Ver src/lib/backendReachability.ts.
+            /*
+             * Las DOS puertas, no sólo Supabase.
+             *
+             * Esta regla miraba únicamente `supabase.co`. Cuando la app
+             * empezó a poder salir por el servidor propio (`api.devavel.com`),
+             * dejó de casar sin que nadie se diera cuenta, y con ella se
+             * perdieron las dos cosas que trae: el corte a segundo y medio
+             * —que hace tirar de la copia local en vez de quedarse esperando—
+             * y la caché de respuestas que permite seguir trabajando sin
+             * cobertura.
+             *
+             * Resultado en rampa: por esa puerta la app era más lenta, se
+             * quedaba colgada mucho más tiempo y encima sin red de seguridad.
+             * Las tres a la vez, y en silencio.
+             */
             urlPattern: ({ url }) =>
-              url.hostname.includes('supabase.co') && !url.searchParams.has('_probe'),
+              (url.hostname.includes('supabase.co') || url.hostname === 'api.devavel.com')
+              && !url.searchParams.has('_probe')
+              && !url.searchParams.has('_vigia'),
             handler: 'NetworkFirst',
             options: {
               cacheName: 'supabase-api-cache',

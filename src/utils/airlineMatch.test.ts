@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { matchAirlineByArionName, normalizeAirlineName } from './airlineMatch';
+import { matchAirlineByArionName, matchAirlineByFlightNumber, esAviacionPrivada, normalizeAirlineName } from './airlineMatch';
 import { AIRLINES, AIRLINE_PREFIXES } from '@/types/turnaround';
 
 const match = (arion: string) => matchAirlineByArionName(arion, AIRLINES)?.code ?? null;
@@ -108,5 +108,74 @@ describe('matchAirlineByArionName · erratas de ARION', () => {
     // una lotería: se comprueba que cada una se resuelve a sí misma.
     const fallos = AIRLINES.filter(a => match(a.name) !== a.code).map(a => a.name);
     expect(fallos).toEqual([]);
+  });
+});
+
+describe('las cargueras, cruzadas con lo que manda ARION de verdad', () => {
+  /*
+   * Nombres y códigos sacados del histórico real de `scheduled_flights`
+   * (septiembre-noviembre de 2026). Si el cruce falla, la escala se abre sin
+   * aerolínea, sin modelo y sin matrícula, y el agente los teclea a mano con
+   * el avión ya en puerta.
+   */
+  const catalogo = AIRLINES.map(a => ({ ...a, prefix: AIRLINE_PREFIXES[a.code] }));
+
+  it('«ATLAS AIR» cruza con Atlas Air, no con la de flores', () => {
+    // Las dos existen y se parecen; gana la coincidencia exacta del nombre.
+    expect(matchAirlineByArionName('ATLAS AIR', catalogo)?.code).toBe('ATLAS');
+  });
+
+  it('«AIR EAST» cruza con Air Est pese a la errata de ARION', () => {
+    // 103 vuelos en dos meses y medio dependen de esta letra de diferencia.
+    expect(matchAirlineByArionName('AIR EAST', catalogo)?.code).toBe('AIR_EST');
+  });
+});
+
+describe('cruce por el número de vuelo, cuando el nombre de ARION no sirve', () => {
+  const cat = AIRLINES.map(a => ({ ...a, prefix: AIRLINE_PREFIXES[a.code] }));
+  const porVuelo = (fn: string) => matchAirlineByFlightNumber(fn, cat)?.code ?? null;
+
+  it('rescata a FedEx, que ARION llama «TNT AIRWAYS S.A.»', () => {
+    // 130 escalas en dos meses y medio se abrían sin aerolínea y, por tanto,
+    // sin el juego de campos propio de FedEx.
+    expect(matchAirlineByArionName('TNT AIRWAYS S.A.', cat)).toBeNull();
+    expect(porVuelo('3V4407')).toBe('FEDEX');
+    expect(porVuelo('3V4812')).toBe('FEDEX');
+  });
+
+  it('rescata a Amazon, que ARION llama «ASL AIRLINES»', () => {
+    expect(matchAirlineByArionName('ASL AIRLINES', cat)).toBeNull();
+    expect(porVuelo('ABR2202')).toBe('AMAZON');
+  });
+
+  it('gana el prefijo más largo: WS014 es WestJet, no Wizz', () => {
+    expect(porVuelo('WS014')).toBe('WESTJET');
+    expect(porVuelo('W43171')).toBe('WIZZ');
+  });
+
+  it('el prefijo tiene que ir seguido de número: AEG471 no es Aegean', () => {
+    // Aegean es «A». Sin esta regla se quedaría con los vuelos de Air Est.
+    expect(porVuelo('AEG471')).toBe('AIR_EST');
+    expect(porVuelo('A34034')).toBe('AEGEAN');
+  });
+
+  it('si dos compañías comparten prefijo no se elige a cara o cruz', () => {
+    // Air Canada y Air Canada Cargo son las dos «AC»: mejor vacío que mal.
+    expect(porVuelo('AC2324')).toBeNull();
+  });
+
+  it('un número que no es de nadie no cruza con nadie', () => {
+    expect(porVuelo('UFO2564')).toBeNull();
+    expect(porVuelo('')).toBeNull();
+  });
+
+  it('los vuelos privados se reconocen por el nombre y por el número', () => {
+    // 604 en dos meses y medio. No son una compañía que falte: son aviación
+    // general, y esta división no la trabaja.
+    expect(esAviacionPrivada('DEFAULT AIRLINE')).toBe(true);
+    expect(esAviacionPrivada('', 'UFO2564')).toBe(true);
+    expect(esAviacionPrivada('AIR EAST', 'AEG471')).toBe(false);
+    // «UFO» tiene que ir seguido de número, no vale cualquier cosa.
+    expect(esAviacionPrivada('', 'UFOLANDIA')).toBe(false);
   });
 });

@@ -131,3 +131,57 @@ export function matchAirlineByArionName<T extends AirlineLike>(
 
   return null;
 }
+
+/**
+ * Aviación privada.
+ *
+ * ARION mete los vuelos privados con el nombre «DEFAULT AIRLINE» y números
+ * que empiezan por UFO. No es una compañía que falte en el catálogo: es
+ * aviación general, y esta división no la trabaja. Son 604 vuelos en dos
+ * meses y medio, unos ocho al día.
+ *
+ * Decir «esa aerolínea no está en el catálogo» mandaba al agente a buscar
+ * una compañía inexistente. Lo útil es decirle que ese vuelo no es suyo.
+ */
+export const esAviacionPrivada = (arionName: string, flightNumber = ''): boolean =>
+  normalizeAirlineName(arionName) === 'DEFAULTAIRLINE'
+  || /^UFO[0-9]/.test(normalizeAirlineName(flightNumber));
+
+/**
+ * Cruce por el PREFIJO DEL NÚMERO DE VUELO, cuando el nombre no sirve.
+ *
+ * ARION llama a las compañías como le parece, y hay dos que nunca cruzaban:
+ * FedEx le llega como «TNT AIRWAYS S.A.» —la aerolínea europea que FedEx
+ * compró— y Amazon como «ASL AIRLINES», que es quien le vuela. Entre las dos,
+ * 241 vuelos en dos meses y medio abriéndose sin aerolínea y, en el caso de
+ * FedEx, sin su juego de campos propio.
+ *
+ * No hace falta inventar nada: la app YA sabe que FedEx vuela como 3V y
+ * Amazon como ABR, porque está en su tabla de prefijos. Basta con mirar el
+ * número de vuelo.
+ *
+ * Gana el prefijo MÁS LARGO que encaje, porque los hay contenidos en otros:
+ * «WS014» empieza por W (Wizz) y por WS (WestJet), y el bueno es WestJet.
+ * Y si dos compañías comparten prefijo —Air Canada y Air Canada Cargo son
+ * las dos «AC»— no se elige a cara o cruz: se deja vacío.
+ */
+export function matchAirlineByFlightNumber<T extends AirlineLike>(
+  flightNumber: string,
+  airlines: T[],
+): T | null {
+  const vuelo = normalizeAirlineName(flightNumber);
+  if (!vuelo) return null;
+
+  const conPrefijo = airlines
+    .filter((a) => (a.prefix ?? '').trim() !== '')
+    .map((a) => ({ a, p: normalizeAirlineName(a.prefix as string) }))
+    // El prefijo tiene que ir seguido de un número: si no, «A» cruzaría con
+    // «AEG471» y Aegean se quedaría con los vuelos de Air Est.
+    .filter(({ p }) => p.length > 0 && vuelo.startsWith(p) && /^[0-9]/.test(vuelo.slice(p.length)));
+
+  if (conPrefijo.length === 0) return null;
+
+  const masLargo = Math.max(...conPrefijo.map(({ p }) => p.length));
+  const finalistas = conPrefijo.filter(({ p }) => p.length === masLargo);
+  return finalistas.length === 1 ? finalistas[0].a : null;
+}

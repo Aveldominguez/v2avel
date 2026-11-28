@@ -31,6 +31,8 @@ export interface IssueReport {
   remote_location: string | null;
   description: string;
   screenshot_urls: string[];
+  /** Diario técnico del móvil del agente. Ver src/lib/diario.ts. */
+  diagnostico?: string | null;
   status: 'pending' | 'resolved';
   created_at: string;
   resolved_at: string | null;
@@ -187,6 +189,23 @@ export const IssueReportsCard: React.FC<IssueReportsCardProps> = ({ adminUserId 
             </p>
 
             <p className="text-sm whitespace-pre-wrap">{report.description}</p>
+
+            {/*
+              El diario del móvil, plegado.
+              Va cerrado porque lo normal es que baste con lo que cuenta el
+              agente; se abre cuando lo que cuenta no cuadra. Aquí está la
+              hora exacta de cada cosa, que es la primera pregunta siempre.
+            */}
+            {report.diagnostico && (
+              <details className="mt-2 rounded-lg border border-border bg-muted/40 p-2">
+                <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">
+                  Diario del móvil en ese momento
+                </summary>
+                <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-all text-[10px] leading-relaxed">
+                  {report.diagnostico}
+                </pre>
+              </details>
+            )}
 
             <div className="flex items-center gap-2 flex-wrap pt-1">
               {report.screenshot_urls.map((url, idx) => (

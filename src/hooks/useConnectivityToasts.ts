@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { subscribeConnectivity } from '@/lib/backendReachability';
 import { connectivityMessage, type Connectivity } from '@/utils/connectivityState';
 import { toast } from '@/hooks/use-toast';
+import { anotar } from '@/lib/diario';
 
 /**
  * Avisa SÓLO cuando el estado de la conexión cambia, no mientras dura.
@@ -18,6 +19,10 @@ export function useConnectivityToasts(): void {
     anterior.current = estado;
     // La primera notificación es el estado actual al suscribirse, no un cambio.
     if (previo === null || previo === estado) return;
+
+    // Al diario SIEMPRE, cambie lo que cambie: saber a qué hora se cayó la
+    // conexión y cuándo volvió es la mitad de cualquier diagnóstico.
+    anotar('red', `${previo} → ${estado}`);
 
     if (estado === 'online') {
       toast({

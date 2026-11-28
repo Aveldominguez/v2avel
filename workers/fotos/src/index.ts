@@ -13,7 +13,7 @@
  *   POST /borrar   borrar (paso 4)
  *   GET  /salud    comprobar que está viva
  */
-import { firmar, verificar, puedeTocar, rutaSegura } from './firma';
+import { firmar, verificar, puedeTocar, rutaSegura, rutaDeLaUrl } from './firma';
 
 export interface Env {
   FOTOS: R2Bucket;
@@ -46,15 +46,41 @@ const json = (datos: unknown, estado: number, cab: Record<string, string>) =>
     headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...cab },
   });
 
+/** Nadie espera eternamente a Supabase: antes un error claro que un cuelgue. */
+const ESPERA_SUPABASE_MS = 8000;
+
+interface Quien { uid: string; admin: boolean }
+
+/**
+ * Comprobaciones de sesión recientes.
+ *
+ * Abrir una escala con veinte fotos pedía veinte enlaces, y cada uno hacía
+ * DOS viajes a Supabase para comprobar la misma sesión: cuarenta viajes para
+ * saber cuarenta veces lo mismo. En rampa, con mala cobertura, eso es lo que
+ * hacía que las miniaturas tardaran una eternidad en aparecer.
+ *
+ * Se recuerda un minuto. Es poco: si a alguien se le retira el acceso, en
+ * sesenta segundos deja de valer. Y el cubo sigue sin abrirse a nadie sin
+ * sesión, que es lo que de verdad protege.
+ */
+const vistos = new Map<string, { quien: Quien; caduca: number }>();
+const RECUERDO_MS = 60_000;
+const MAX_RECORDADOS = 500;
+
 /** Quién llama. Se le pregunta a Supabase, que es quien manda sobre las sesiones. */
-async function quienEs(req: Request, env: Env): Promise<{ uid: string; admin: boolean } | null> {
+async function quienEs(req: Request, env: Env): Promise<Quien | null> {
   const auth = req.headers.get('authorization') ?? '';
   if (!auth.startsWith('Bearer ')) return null;
 
+  const ahora = Date.now();
+  const recordado = vistos.get(auth);
+  if (recordado && recordado.caduca > ahora) return recordado.quien;
+
   const u = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
     headers: { authorization: auth, apikey: env.SUPABASE_ANON_KEY },
-  });
-  if (!u.ok) return null;
+    signal: AbortSignal.timeout(ESPERA_SUPABASE_MS),
+  }).catch(() => null);
+  if (!u || !u.ok) return null;
   const usuario = await u.json<{ id?: string }>();
   if (!usuario?.id) return null;
 
@@ -64,7 +90,10 @@ async function quienEs(req: Request, env: Env): Promise<{ uid: string; admin: bo
   try {
     const r = await fetch(
       `${env.SUPABASE_URL}/rest/v1/user_roles?select=role&user_id=eq.${usuario.id}`,
-      { headers: { authorization: auth, apikey: env.SUPABASE_ANON_KEY } },
+      {
+        headers: { authorization: auth, apikey: env.SUPABASE_ANON_KEY },
+        signal: AbortSignal.timeout(ESPERA_SUPABASE_MS),
+      },
     );
     if (r.ok) {
       const filas = await r.json<Array<{ role?: string }>>();
@@ -72,8 +101,13 @@ async function quienEs(req: Request, env: Env): Promise<{ uid: string; admin: bo
     }
   } catch { /* no admin */ }
 
-  return { uid: usuario.id, admin };
+  const quien: Quien = { uid: usuario.id, admin };
+  // La tabla no crece sin fin: un isolate puede vivir mucho rato.
+  if (vistos.size >= MAX_RECORDADOS) vistos.clear();
+  vistos.set(auth, { quien, caduca: ahora + RECUERDO_MS });
+  return quien;
 }
+
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -111,7 +145,12 @@ export default {
 
     // ---- Servir la foto ---------------------------------------------------
     if (url.pathname.startsWith('/f/') && (req.method === 'GET' || req.method === 'HEAD')) {
-      const ruta = decodeURIComponent(url.pathname.slice('/f/'.length));
+      const ruta = rutaDeLaUrl(url.pathname);
+      if (ruta === null) {
+        return new Response('dirección mal formada', {
+          status: 400, headers: { ...cab, 'cache-control': 'no-store' },
+        });
+      }
       const exp = Number(url.searchParams.get('exp'));
       const sig = url.searchParams.get('sig') ?? '';
       if (!(await verificar(ruta, exp, sig, env.FIRMA_SECRETO))) {
@@ -156,10 +195,23 @@ export default {
     if (url.pathname.startsWith('/f/') && req.method === 'PUT') {
       const quien = await quienEs(req, env);
       if (!quien) return json({ error: 'sin sesión' }, 401, cab);
-      const ruta = decodeURIComponent(url.pathname.slice('/f/'.length));
+      const ruta = rutaDeLaUrl(url.pathname);
+      if (ruta === null) return json({ error: 'dirección mal formada' }, 400, cab);
       if (!puedeTocar(ruta, quien.uid, quien.admin)) return json({ error: 'no es tuya' }, 403, cab);
 
-      const largo = Number(req.headers.get('content-length') ?? 0);
+      /*
+       * El tamaño hay que DECLARARLO.
+       *
+       * Antes se leía `content-length` y, si no venía, se tomaba 0: o sea que
+       * una subida sin declarar tamaño se saltaba el tope entero y podía
+       * llenar el cubo. El navegador siempre lo manda cuando el cuerpo es un
+       * fichero, así que exigirlo no rompe a nadie y cierra el agujero.
+       */
+      const cabLargo = req.headers.get('content-length');
+      const largo = Number(cabLargo);
+      if (!cabLargo || !Number.isFinite(largo) || largo <= 0) {
+        return json({ error: 'falta el tamaño' }, 411, cab);
+      }
       if (largo > MAX_SUBIDA) return json({ error: 'demasiado grande' }, 413, cab);
 
       await env.FOTOS.put(ruta, req.body, {

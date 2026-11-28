@@ -12,27 +12,27 @@
  * del fútbol. Y como Supabase también vive detrás de Cloudflare, con ese
  * bloqueo la app se queda sin datos y sin fotos a la vez, en plena rampa.
  *
- * No es un apaño temporal ni un modo de pruebas: es una segunda puerta de la
- * misma casa. Las dos llevan a la misma base de datos y a las mismas fotos.
+ * LA NORMAL ES LA BUENA, Y ES LA DE POR DEFECTO.
  *
- * QUIÉN LO DECIDE: el administrador, usuario por usuario, desde el panel. No
- * es un ajuste que el agente encienda. El servidor alternativo se paga aparte
- * y no tiene sentido que pase por él quien no lo necesita.
+ * Esto se aprendió por las malas. Al principio, a quien tenía el permiso se
+ * le mandaba SIEMPRE por el servidor propio, y eso fue un error: el camino
+ * directo es la red global de Cloudflare —cientos de centros de datos, el más
+ * cercano a milisegundos, rutas redundantes— y el alternativo es UNA máquina,
+ * en Alemania, con un proceso y un puerto no estándar que muchas redes
+ * filtran. Medido: ocho veces más lento incluso con todo sano. Se estaba
+ * pagando ese precio las 24 horas para resolver un problema que sólo ocurre
+ * durante los partidos.
+ *
+ * Así que el permiso del administrador ya no dice «vete por ahí», dice
+ * «PUEDES ir por ahí si el camino bueno falla». El cambio lo decide la app
+ * sola, cuando hay motivo, y vuelve al bueno en cuanto se recupera.
  */
 
-/**
- * Copia en el móvil del permiso concedido.
- *
- * Tiene que estar aquí y no leerse del servidor cada vez, porque la dirección
- * del servidor se decide ANTES de poder preguntarle nada: es un problema del
- * huevo y la gallina. Se refresca al entrar, cuando sí hay conexión, y queda
- * guardada para el día que la operadora bloquee.
- *
- * Esa demora es justo lo que hace que funcione: el agente recibe el permiso
- * un día con wifi y al día siguiente, en la rampa y bloqueado, su móvil ya
- * sabe por dónde entrar sin preguntarle a nadie.
- */
-const CLAVE = 'v2avel.puerta';
+/** El permiso que concede el administrador: ¿se le deja usar la alternativa? */
+const CLAVE_PERMISO = 'v2avel.puerta.permiso';
+
+/** Por cuál se está entrando ahora mismo. */
+const CLAVE_EN_USO = 'v2avel.puerta';
 
 export type Puerta = 'normal' | 'alternativa';
 
@@ -61,36 +61,73 @@ export const PUERTA_ALTERNATIVA = {
  */
 export const CLAVE_DE_SESION = 'sb-imkvoywmakzwcjvrlrfx-auth-token';
 
-/** Qué puerta usa este móvil. */
-export const puertaElegida = (): Puerta => {
-  try {
-    return localStorage.getItem(CLAVE) === 'alternativa' ? 'alternativa' : 'normal';
-  } catch {
-    // Navegador en privado o almacenamiento bloqueado: la puerta normal.
-    return 'normal';
-  }
+const leer = (clave: string): string | null => {
+  try { return localStorage.getItem(clave); } catch { return null; }
 };
 
-export const usandoAlternativa = (): boolean => puertaElegida() === 'alternativa';
+const escribir = (clave: string, valor: string): boolean => {
+  try { localStorage.setItem(clave, valor); return true; } catch { return false; }
+};
+
+/**
+ * Arrastre de la versión anterior.
+ *
+ * Antes sólo existía `v2avel.puerta`, y valer «alternativa» significaba las
+ * dos cosas a la vez: que tenía permiso y que estaba entrando por ahí. Ahora
+ * son cosas distintas. A quien lo tuviera puesto se le conserva el permiso y
+ * se le devuelve al camino bueno, que es donde debió estar siempre.
+ */
+const migrar = (): void => {
+  if (leer(CLAVE_PERMISO) !== null) return; // Ya migrado.
+  const viejo = leer(CLAVE_EN_USO);
+  escribir(CLAVE_PERMISO, viejo === 'alternativa' ? 'si' : 'no');
+  escribir(CLAVE_EN_USO, 'normal');
+};
+
+/** ¿Tiene el agente permiso para usar la puerta alternativa? */
+export const hayPermiso = (): boolean => {
+  migrar();
+  return leer(CLAVE_PERMISO) === 'si';
+};
+
+/** Por dónde se está entrando ahora. */
+export const puertaEnUso = (): Puerta => {
+  migrar();
+  return leer(CLAVE_EN_USO) === 'alternativa' ? 'alternativa' : 'normal';
+};
+
+export const usandoAlternativa = (): boolean => puertaEnUso() === 'alternativa';
 
 /**
  * Apunta el permiso que acaba de decir el servidor.
  *
- * Devuelve `true` si ha CAMBIADO respecto a lo que había, que es la señal de
- * que hay que recargar: la conexión con Supabase se monta una sola vez al
- * arrancar y sin volver a empezar el cambio no surte efecto.
+ * Devuelve `true` si hay que recargar. Conceder el permiso NO obliga a
+ * recargar —no cambia por dónde se está entrando, sólo abre la posibilidad—,
+ * pero retirarlo a quien está usando la alternativa sí: hay que devolverlo al
+ * camino normal inmediatamente.
  */
 export const recordarPermiso = (concedido: boolean): boolean => {
-  const nueva: Puerta = concedido ? 'alternativa' : 'normal';
-  if (puertaElegida() === nueva) return false;
-  try {
-    localStorage.setItem(CLAVE, nueva);
-  } catch {
-    // Si no se puede recordar, al menos que no reviente. Volverá a
-    // preguntarse en el siguiente arranque.
-    return false;
+  migrar();
+  escribir(CLAVE_PERMISO, concedido ? 'si' : 'no');
+  if (!concedido && usandoAlternativa()) {
+    escribir(CLAVE_EN_USO, 'normal');
+    return true;
   }
-  return true;
+  return false;
+};
+
+/**
+ * Cambia de camino. Devuelve `true` si de verdad ha cambiado algo, que es
+ * cuando hay que recargar: la conexión con Supabase se monta una sola vez al
+ * arrancar y sin volver a empezar no surte efecto.
+ *
+ * Nunca se pasa a la alternativa sin permiso.
+ */
+export const usarPuerta = (p: Puerta): boolean => {
+  migrar();
+  const destino: Puerta = p === 'alternativa' && !hayPermiso() ? 'normal' : p;
+  if (puertaEnUso() === destino) return false;
+  return escribir(CLAVE_EN_USO, destino);
 };
 
 /** La dirección de Supabase según la puerta en uso. */

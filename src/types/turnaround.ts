@@ -4,7 +4,7 @@ import { getCatalogSnapshot } from '@/lib/catalogStore';
 // Airline code is a free-form string so admins can register new airlines from the
 // catalog admin panel without code changes. Known built-in codes are listed in AIRLINES.
 export type AirlineCode = string;
-export type KnownAirlineCode = 'TAP' | 'WIZZ' | 'ITA' | 'AEGEAN' | 'PEGASUS' | 'TRANSAVIA' | 'SKYEXPRESS' | 'SKYUP' | 'FEDEX' | 'AIR_CANADA' | 'AIR_CANADA_CARGO' | 'ALBASTAR' | 'ICELANDAIR' | 'AZUL' | 'AMAZON' | 'A_JET' | 'NILE_AIR' | 'EUROWINGS' | 'CROATIA' | 'AIR_EST' | 'SIN_MARCA' | 'WESTJET' | 'DAN_AIR';
+export type KnownAirlineCode = 'TAP' | 'WIZZ' | 'ITA' | 'AEGEAN' | 'PEGASUS' | 'TRANSAVIA' | 'SKYEXPRESS' | 'SKYUP' | 'FEDEX' | 'AIR_CANADA' | 'AIR_CANADA_CARGO' | 'ALBASTAR' | 'ICELANDAIR' | 'AZUL' | 'AMAZON' | 'A_JET' | 'NILE_AIR' | 'EUROWINGS' | 'CROATIA' | 'AIR_EST' | 'SIN_MARCA' | 'WESTJET' | 'DAN_AIR' | 'BBN' | 'CMA_CGM' | 'ATLAS' | 'ATLAS_FLORES';
 
 export interface TurnaroundTimes {
   manualCompleted?: boolean;             // Marcada como completada a mano desde el historial
@@ -229,6 +229,22 @@ export const AIRLINES: AirlineInfo[] = [
   { code: 'WESTJET', name: 'WestJet', shortName: 'WESTJET', color: 'hsl(200, 85%, 45%)' },
   { code: 'WIZZ', name: 'Wizz Air', shortName: 'WIZZ', color: 'hsl(316, 73%, 52%)' },
   { code: 'DAN_AIR', name: 'Dan Air', shortName: 'DAN AIR', color: 'hsl(200, 85%, 45%)' },
+  /*
+   * Cargueras, dadas de alta el 28/11/2026 como genéricas.
+   *
+   * Estaban en el cuadro de mercancía de la oficina y no en la app, así que
+   * no se les podía abrir escala. Van con el juego de campos por defecto (sin
+   * escaleras: no llevan pasaje) y con el nombre corto que usa el cuadro, que
+   * es como las llama todo el mundo en plataforma.
+   *
+   * «GTI Flores» es el mismo Atlas Air: va aparte porque su carga descarga en
+   * OTRO almacén (WFS1 en vez de WFS2), y confundirlos manda al agente al
+   * sitio equivocado. En el cuadro también figuran como dos filas.
+   */
+  { code: 'BBN', name: 'BBN Airlines Türkiye', shortName: 'BBT', color: 'hsl(355, 70%, 45%)' },
+  { code: 'CMA_CGM', name: 'CMA CGM Air Cargo', shortName: 'CMA', color: 'hsl(205, 90%, 35%)' },
+  { code: 'ATLAS', name: 'Atlas Air', shortName: 'GTI', color: 'hsl(25, 70%, 38%)' },
+  { code: 'ATLAS_FLORES', name: 'Atlas Air (flores)', shortName: 'GTI FLORES', color: 'hsl(100, 50%, 36%)' },
 ];
 
 /**
@@ -832,6 +848,22 @@ export const AIRLINE_PREFIXES: Record<string, string> = {
   AIR_EST: 'AEG',
   SIN_MARCA: 'SM',
   WESTJET: 'WS',
+  /*
+   * Cargueras.
+   *
+   * Atlas va con 5Y, NO con GTI, aunque el cuadro de la oficina la llame
+   * "GTI": comprobado en el histórico de ARION, 25 vuelos y todos 5Y8418,
+   * 5Y8758, 5Y9476… GTI es su designador OACI y es como se la nombra de
+   * palabra en plataforma, pero en el parte llega el código comercial.
+   *
+   * De BBN y CMA CGM no hay ni un vuelo en el histórico, así que su prefijo
+   * es una suposición razonable (su código OACI) y habrá que confirmarlo el
+   * día que aparezca una. La mercancía sí está bien, que es lo que importa.
+   */
+  BBN: 'BBT',
+  CMA_CGM: 'CMA',
+  ATLAS: '5Y',
+  ATLAS_FLORES: '5Y',
 };
 
 // Resolves the active prefix for an airline, preferring the admin override
@@ -879,9 +911,11 @@ export const getCargoMailDestination = (
   const isArrival = key === 'cargoArrival' || key === 'mailArrival';
 
   const map: Partial<Record<AirlineCode, { cargoArr: string | null; cargoDep: string | null; mailArr: string | null; mailDep: string | null }>> = {
+    // Actualizado el 28/11/2026 contra el cuadro de la oficina.
     AEGEAN:           { cargoArr: 'Swissport', cargoDep: 'Swissport', mailArr: 'Swissport', mailDep: 'Swissport' },
     ITA:              { cargoArr: 'Swissport', cargoDep: 'Swissport', mailArr: 'Swissport', mailDep: 'Swissport' },
-    TAP:              { cargoArr: 'Swissport', cargoDep: 'Swissport', mailArr: 'Swissport', mailDep: 'Swissport' },
+    // TAP pasó de Swissport a IAS, mercancía y correo.
+    TAP:              { cargoArr: 'IAS',       cargoDep: 'IAS',       mailArr: 'IAS',       mailDep: 'IAS' },
     AMAZON:           { cargoArr: 'ACL',       cargoDep: 'ACL',       mailArr: null,        mailDep: null },
     AIR_CANADA:       { cargoArr: 'WFS1',      cargoDep: 'WFS4',      mailArr: 'Correos',   mailDep: 'Correos' },
     AIR_CANADA_CARGO: { cargoArr: 'WFS1',      cargoDep: 'WFS4',      mailArr: null,        mailDep: null },
@@ -890,8 +924,26 @@ export const getCargoMailDestination = (
     PEGASUS:          { cargoArr: 'WFS2',      cargoDep: 'WFS4',      mailArr: null,        mailDep: null },
     NILE_AIR:         { cargoArr: 'Swissport', cargoDep: 'Swissport', mailArr: null,        mailDep: null },
     SKYEXPRESS:       { cargoArr: 'Swissport', cargoDep: null,        mailArr: null,        mailDep: null },
-    A_JET:            { cargoArr: 'Swissport', cargoDep: null,        mailArr: null,        mailDep: null },
+    // AJet dejó de ser Swissport en llegada: ahora WFS2.
+    A_JET:            { cargoArr: 'WFS2',      cargoDep: null,        mailArr: null,        mailDep: null },
     WESTJET:          { cargoArr: 'WFS2',      cargoDep: null,        mailArr: null,        mailDep: null },
+    /*
+     * Croatia y Sky Up no estaban en esta tabla y sí en el cuadro, así que
+     * sus escalas no avisaban de dónde dejar la mercancía.
+     *
+     * Croatia va corregido a bolígrafo en el cuadro: el correo de LLEGADA es
+     * Correos y el de SALIDA es IAS. Son distintos, y es el único caso de la
+     * tabla donde no coinciden: no "simplificar" poniendo el mismo en los dos.
+     */
+    CROATIA:          { cargoArr: 'IAS',       cargoDep: 'IAS',       mailArr: 'Correos',   mailDep: 'IAS' },
+    SKYUP:            { cargoArr: 'WFS2-B',    cargoDep: 'WFS3',      mailArr: null,        mailDep: null },
+    // Air Est ya existía; lo que faltaba era su almacén: Alaire.
+    AIR_EST:          { cargoArr: 'Alaire',    cargoDep: 'Alaire',    mailArr: null,        mailDep: null },
+    BBN:              { cargoArr: 'IAS',       cargoDep: 'IAS',       mailArr: null,        mailDep: null },
+    CMA_CGM:          { cargoArr: 'IAS',       cargoDep: 'IAS',       mailArr: null,        mailDep: null },
+    // Atlas y Atlas flores comparten salida y se separan en la llegada.
+    ATLAS:            { cargoArr: 'WFS2',      cargoDep: 'WFS4 (atados W3)', mailArr: null,  mailDep: null },
+    ATLAS_FLORES:     { cargoArr: 'WFS1',      cargoDep: 'WFS4',      mailArr: null,        mailDep: null },
   };
 
   const row = map[airline];

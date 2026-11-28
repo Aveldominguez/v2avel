@@ -20,7 +20,7 @@ import { OfflineSyncRunner } from "@/components/OfflineSyncRunner";
 import { PuertaSync } from "@/components/PuertaSync";
 import { PuertaVigilante } from "@/components/PuertaVigilante";
 import { olvidarAccesoGuardado } from "@/hooks/useModuleAccess";
-import { recordarPermiso, usandoAlternativa } from "@/config/puertas";
+import { usandoAlternativa, usarPuerta } from "@/config/puertas";
 import { ArionSyncBootstrap } from "@/components/ArionSyncBootstrap";
 
 // Eager imports for critical work routes — avoids "Failed to fetch
@@ -113,7 +113,7 @@ const SinAcceso = ({ huboError }: { huboError: boolean }) => {
           */}
           {usandoAlternativa() && (
             <button
-              onClick={() => { recordarPermiso(false); olvidarAccesoGuardado(); window.location.reload(); }}
+              onClick={() => { usarPuerta('normal'); olvidarAccesoGuardado(); window.location.reload(); }}
               className="w-full rounded-md border-2 border-primary px-4 py-3 font-semibold text-primary"
             >
               Reintentar por la conexión normal

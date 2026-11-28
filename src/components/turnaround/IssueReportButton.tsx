@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { format } from 'date-fns';
+import { diarioComoTexto } from '@/lib/diario';
 import { es } from 'date-fns/locale';
 import { Bug, Camera, CheckCircle2, Clock, Loader2, Send, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -155,6 +156,15 @@ export const IssueReportButton: React.FC<IssueReportButtonProps> = ({
         remote_location: remoteLocation || null,
         description: description.trim(),
         screenshot_urls: urls,
+        /*
+         * El diario técnico del móvil viaja con el reporte.
+         *
+         * La descripción del agente dice QUÉ pasó; esto dice por qué. El
+         * 27/11/2026 reconstruir un bloqueo costó una mañana entera porque no
+         * había nada de esto: ni la hora de los hechos. Va sin la sesión ni
+         * las firmas, que las tapa el propio diario.
+         */
+        diagnostico: diarioComoTexto(),
       });
       if (insertError) throw insertError;
 

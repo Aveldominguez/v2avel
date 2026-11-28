@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import type { ModuleKey } from '@/types/equipment';
+import { anotar } from '@/lib/diario';
 
 interface ModuleAccess {
   loading: boolean;
@@ -112,7 +113,11 @@ export const useModuleAccess = (): ModuleAccess => {
         };
         writeCache(user.id, next);
         if (!cancelled) setState({ loading: false, error: false, ...next });
-      } catch {
+      } catch (e) {
+        // Al diario: este es el fallo que encerró al agente una jornada
+        // entera. Saber a qué hora falló y si había caché es medio
+        // diagnóstico hecho.
+        anotar('error', `no se pudo comprobar el acceso: ${e instanceof Error ? e.message : String(e)}${cached ? ' (había copia guardada)' : ' (SIN copia guardada: la app bloquea)'}`);
         // Sin conexión o error del servidor. Se marca como error para que la app
         // lo diga claramente en vez de tratarlo como "este usuario no tiene
         // módulos", que es lo que provocaba el rebote infinito con /auth.

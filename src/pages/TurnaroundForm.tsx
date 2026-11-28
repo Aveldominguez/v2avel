@@ -44,6 +44,7 @@ import { formatBaggageBelt } from '@/utils/baggageBelt';
 import { nombreCoordinador } from '@/utils/coordinatorName';
 import { hayNumeroDeVuelo } from '@/utils/escalaStart';
 import { isBackendReachable } from '@/lib/backendReachability';
+import { anotar } from '@/lib/diario';
 import { horariosDeArion, type FilaArion } from '@/utils/horariosArion';
 import { revisarGuardado, tiposQueSeVacian, mandaElBorrador, type FotoEscala } from '@/utils/guardadoSeguro';
 import {
@@ -111,17 +112,49 @@ const TurnaroundForm: React.FC = () => {
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const [loading, setLoading] = useState(isEditing);
   const [saving, setSaving] = useState(false);
-  // Parpadeo verde del botón Guardar al terminar bien: confirmación visual
-  // inmediata, sin tener que leer el aviso flotante.
   const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
-  const [saveFlash, setSaveFlash] = useState(false);
-  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const flashSaved = useCallback(() => {
-    setSaveFlash(true);
-    if (flashTimer.current) clearTimeout(flashTimer.current);
-    flashTimer.current = setTimeout(() => setSaveFlash(false), 1200);
+
+  /*
+   * Qué pasó la última vez que se pulsó Guardar, Y DÓNDE QUEDÓ.
+   *
+   * Antes esto era un parpadeo verde de 1,2 segundos y un aviso flotante. En
+   * jornada real, con el avión delante y el sol de plano, el agente pulsó
+   * Guardar, no vio nada y dio por hecho que el botón no funcionaba — cuando
+   * sí había guardado. La confirmación de la acción más importante de la app
+   * no puede ser algo que se desvanece.
+   *
+   * Ahora el propio botón lo dice y SE QUEDA dicho hasta que se vuelva a
+   * tocar algo: mientras no haya cambios nuevos, sigue siendo verdad.
+   *
+   * Y distingue dónde quedó, que es lo que el agente necesita saber de
+   * verdad: «Guardado» es que está arriba; «En el móvil» es que está a salvo
+   * aquí y subirá solo.
+   */
+  const [guardado, setGuardado] = useState<{ donde: 'servidor' | 'movil'; hora: string } | null>(null);
+  const marcarGuardado = useCallback((donde: 'servidor' | 'movil') => {
+    setGuardado({
+      donde,
+      hora: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
+    });
   }, []);
-  useEffect(() => () => { if (flashTimer.current) clearTimeout(flashTimer.current); }, []);
+  /*
+   * «En el móvil» deja de ser verdad en cuanto la cola termina de subir.
+   *
+   * Visto en la prueba de campo del 29/11/2026: se guardaba sin servidor, el
+   * botón se quedaba en ámbar diciendo «En el móvil», volvía la cobertura, la
+   * cola subía el cambio… y el botón seguía diciendo lo mismo. El agente leía
+   * que su trabajo sigue sin subir cuando ya está arriba, y lo normal es que
+   * se quede esperando o vuelva a guardar por si acaso.
+   *
+   * La hora que se enseña sigue siendo la del guardado, que es la que le
+   * importa: a esa hora apuntó el dato y a esa hora quedó a salvo.
+   */
+  useEffect(() => {
+    if (guardado?.donde === 'movil' && pendingCount === 0 && isOnline) {
+      setGuardado({ donde: 'servidor', hora: guardado.hora });
+    }
+  }, [guardado, pendingCount, isOnline]);
+
   const saveButtonRef = useRef<HTMLButtonElement | null>(null);
   const [showSaveFab, setShowSaveFab] = useState(false);
 
@@ -570,6 +603,8 @@ const TurnaroundForm: React.FC = () => {
   useEffect(() => {
     if (isInitialLoad.current || savedAndNavigating.current) return;
     hasUnsavedChanges.current = true;
+    // Hay cambios nuevos: lo que decía el botón ya no es verdad.
+    setGuardado(null);
 
     // Borrador local con retardo. Antes se serializaba la escala ENTERA a
     // localStorage en cada pulsación de tecla; es una escritura síncrona que
@@ -647,7 +682,18 @@ const TurnaroundForm: React.FC = () => {
     let cancelado = false;
 
     const comprobar = async () => {
-      if (cancelado || !isBackendReachable()) return;
+      /*
+       * Se intenta aunque el vigilante diga que no hay servidor.
+       *
+       * Antes se exigía `isBackendReachable()`, de modo que la recuperación
+       * dependía de que OTRO mecanismo acertara: si el vigilante se quedaba
+       * en «sin servidor» por un falso negativo, esta escala no se volvía a
+       * comprobar en todo el turno y el autoguardado seguía apagado. La
+       * petición de aquí abajo es la prueba de verdad; lo único que se mira
+       * es que el móvil tenga red, porque sin eso no hay nada que intentar.
+       */
+      if (cancelado) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       try {
         const r = await getTurnaroundById(id);
         if (cancelado || !r.confirmada || !r.escala) return;
@@ -826,6 +872,9 @@ const TurnaroundForm: React.FC = () => {
     // La miniatura de un adjunto es una previsualización local: se ve aunque el
     // archivo no haya llegado al servidor. Guardar ahora lo dejaría fuera.
     if (uploadsInFlight > 0) {
+      // Al diario: una subida atascada deja Guardar inservible el resto de la
+      // escala, y desde fuera parece que el botón «no hace nada».
+      anotar('guardado', `Guardar bloqueado: ${uploadsInFlight} subida(s) a medias`);
       toast({
         title: 'Espera a que suban los archivos',
         description: `Quedan ${uploadsInFlight} por subir. Si guardas ahora no quedarán en la escala.`,
@@ -895,13 +944,13 @@ const TurnaroundForm: React.FC = () => {
             });
             toast({ title: '📱 Guardado localmente', description: 'Se sincronizará al volver online' });
             // También cuenta como guardado para quien pulsa: queda a salvo en
-            // el móvil y se envía solo. Lo que cambia lo cuenta el aviso.
-            flashSaved();
+            // el móvil y se envía solo. Lo que cambia lo cuenta el botón.
+            marcarGuardado('movil');
           } else {
             setLastSaved(new Date());
             clearDraft(id);
             setSinConfirmar(false);
-            flashSaved();
+            marcarGuardado('servidor');
           }
         } else {
           const created = await createTurnaround(flightNumber, safeDate, selectedAirline, finalTimes, safeFvs, observations.trim());
@@ -944,6 +993,13 @@ const TurnaroundForm: React.FC = () => {
           },
         });
         toast({ title: '📱 Guardado localmente', description: 'Se reintentará automáticamente' });
+        /*
+         * Esto faltaba. Si el guardado fallaba y caía a la cola, el botón no
+         * decía absolutamente nada: ni verde, ni texto. Desde fuera, pulsar
+         * Guardar «no hacía nada», cuando en realidad el trabajo estaba a
+         * salvo y esperando a subir.
+         */
+        marcarGuardado('movil');
         if (!isEditing) {
           clearDraft();
           savedAndNavigating.current = true;
@@ -1231,16 +1287,38 @@ const TurnaroundForm: React.FC = () => {
                 size="sm"
                 className={cn(
                   'gap-1 shrink-0 h-9 px-2 text-xs transition-colors duration-200',
-                  // Verde un instante al terminar: se ve de reojo, sin leer.
-                  saveFlash && 'bg-emerald-600 hover:bg-emerald-600 text-white',
+                  // Tope duro: pase lo que pase con el texto, no se come la fila.
+                  'max-w-[9.5rem] overflow-hidden',
+                  // El color dice dónde quedó: verde arriba, ámbar en el móvil.
+                  guardado?.donde === 'servidor' && 'bg-emerald-600 hover:bg-emerald-600 text-white',
+                  guardado?.donde === 'movil' && 'bg-amber-600 hover:bg-amber-600 text-white',
                 )}
                 disabled={saving}
                 aria-label="Guardar"
               >
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                {/* El texto se muestra siempre: al sacar de esta fila el botón
-                    de estilo y el de reportar fallo ya hay sitio de sobra. */}
-                <span>Guardar</span>
+                {/*
+                  El botón cuenta lo que pasó y se queda dicho.
+                  Un parpadeo de segundo y pico no se ve con el avión delante:
+                  el agente pulsaba, no veía nada y creía que no funcionaba.
+
+                  PERO NO PUEDE CRECER. Esta fila ya echó una vez al botón de
+                  Guardar fuera de la pantalla, y con el logo de la aerolínea
+                  puesto va más justa todavía. Por eso la palabra desaparece
+                  en pantallas estrechas y se queda sólo la hora con su color
+                  —ámbar en el móvil, verde arriba—, y además el texto se
+                  recorta antes que empujar a nadie.
+                */}
+                <span className="truncate">
+                  {saving ? 'Guardando' : guardado ? (
+                    <>
+                      <span className="hidden min-[430px]:inline">
+                        {guardado.donde === 'servidor' ? 'Guardado ' : 'En el móvil '}
+                      </span>
+                      {guardado.hora}
+                    </>
+                  ) : 'Guardar'}
+                </span>
               </Button>
             </div>
           </div>
@@ -1506,8 +1584,19 @@ const TurnaroundForm: React.FC = () => {
             icono={<AlertTriangle className="h-5 w-5" />}
             titulo="Esta escala no se ha podido comprobar con el servidor"
           >
-            Puede que falten datos. No se guardará sola: revisa que esté todo y pulsa
-            Guardar cuando tengas cobertura.
+            {/*
+              Lo PRIMERO, que lo escrito está a salvo.
+
+              El texto anterior decía «no se guardará sola» y se quedaba ahí.
+              En jornada real eso se leyó como «no se está guardando nada», y
+              el agente siguió apuntando horas sin saber si las estaba
+              perdiendo. Lo que no se hace es SUBIRLAS, que es otra cosa: el
+              borrador del móvil se escribe igual, pase lo que pase.
+            */}
+            <b>Lo que escribas se está guardando en este móvil.</b> Lo que no se hace
+            sola es subirlo: como no se ha podido leer lo que hay en el servidor,
+            no se escribe encima a ciegas. Se sigue intentando solo; cuando
+            vuelva la cobertura, pulsa Guardar y este aviso desaparecerá.
           </AvisoDestacado>
         )}
 
@@ -1868,7 +1957,9 @@ const TurnaroundForm: React.FC = () => {
             className={cn(
               'w-full flex items-center justify-center gap-2 px-4 py-3 rounded-lg font-semibold',
               'disabled:opacity-60 active:scale-[0.99] transition-all duration-200',
-              saveFlash ? 'bg-emerald-600 text-white' : 'bg-primary text-primary-foreground',
+              guardado?.donde === 'servidor' && 'bg-emerald-600 text-white',
+              guardado?.donde === 'movil' && 'bg-amber-600 text-white',
+              !guardado && 'bg-primary text-primary-foreground',
             )}
           >
             {saving ? (
@@ -1876,7 +1967,13 @@ const TurnaroundForm: React.FC = () => {
             ) : (
               <Save className="h-5 w-5" />
             )}
-            <span>Guardar</span>
+            <span>
+              {saving ? 'Guardando…' : guardado
+                ? (guardado.donde === 'servidor'
+                    ? `Guardado a las ${guardado.hora}`
+                    : `Guardado en el móvil a las ${guardado.hora} · subirá solo`)
+                : 'Guardar'}
+            </span>
           </button>
         </div>
       )}

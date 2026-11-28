@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { firmar, verificar, rutaSegura, duenoDe, puedeTocar, mismaFirma } from './firma';
+import { firmar, verificar, rutaSegura, duenoDe, puedeTocar, mismaFirma, rutaDeLaUrl } from './firma';
 
 const SECRETO = 'un-secreto-de-prueba';
 const EN_UNA_HORA = Math.floor(Date.now() / 1000) + 3600;
@@ -90,5 +90,28 @@ describe('cuando falta la clave de firma', () => {
   it('no se da por bueno ningún enlace', async () => {
     const sig = await firmar('u1/f.webp', EN_UNA_HORA, SECRETO);
     expect(await verificar('u1/f.webp', EN_UNA_HORA, sig, '')).toBe(false);
+  });
+});
+
+describe('leer la ruta de la dirección', () => {
+  it('una dirección normal se lee', () => {
+    expect(rutaDeLaUrl('/f/u1/foto%20buena.webp')).toBe('u1/foto buena.webp');
+  });
+
+  it('una dirección mal formada devuelve null en vez de reventar', () => {
+    /*
+     * Esto tiraba el Worker entero con un error 1101: `decodeURIComponent`
+     * lanza con un porcentaje suelto. En el móvil se veía una foto rota y a
+     * buscar la causa a ciegas. Ahora es un 400 y se sabe qué ha pasado.
+     */
+    expect(rutaDeLaUrl('/f/u1/%ZZ.webp')).toBeNull();
+    expect(rutaDeLaUrl('/f/%')).toBeNull();
+  });
+
+  it('lo que devuelve sigue pasando por el filtro de rutas', () => {
+    // Leerla no es aprobarla: «..» se cuela codificado si no se comprueba.
+    const ruta = rutaDeLaUrl('/f/u1/%2E%2E/u2/foto.webp');
+    expect(ruta).toBe('u1/../u2/foto.webp');
+    expect(rutaSegura(ruta as string)).toBe(false);
   });
 });

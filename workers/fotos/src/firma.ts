@@ -76,3 +76,19 @@ export const puedeTocar = (ruta: string, uid: string, esAdmin: boolean): boolean
   if (!dueno) return false;
   return esAdmin || dueno === uid;
 };
+
+/**
+ * La ruta que viene en la dirección de una foto, o null si no se puede leer.
+ *
+ * `decodeURIComponent` LANZA con un porcentaje mal puesto («%ZZ»). Al no
+ * recogerlo, el Worker se caía entero con un error 1101 y en el móvil la foto
+ * salía rota sin más explicación, mandando a buscar la causa a ciegas. Una
+ * dirección mal formada merece un 400, no una caída.
+ */
+export const rutaDeLaUrl = (pathname: string): string | null => {
+  try {
+    return decodeURIComponent(pathname.slice('/f/'.length));
+  } catch {
+    return null;
+  }
+};
