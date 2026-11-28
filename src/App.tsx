@@ -18,6 +18,9 @@ import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { ChunkErrorBoundary } from "@/components/ChunkErrorBoundary";
 import { OfflineSyncRunner } from "@/components/OfflineSyncRunner";
 import { PuertaSync } from "@/components/PuertaSync";
+import { PuertaVigilante } from "@/components/PuertaVigilante";
+import { olvidarAccesoGuardado } from "@/hooks/useModuleAccess";
+import { recordarPermiso, usandoAlternativa } from "@/config/puertas";
 import { ArionSyncBootstrap } from "@/components/ArionSyncBootstrap";
 
 // Eager imports for critical work routes — avoids "Failed to fetch
@@ -85,12 +88,37 @@ const SinAcceso = ({ huboError }: { huboError: boolean }) => {
             : 'Pide a un administrador que te dé acceso a Rampa o a Control de Equipos.'}
         </p>
         <div className="flex flex-col gap-2">
+          {/*
+            Reintentar OLVIDA lo guardado antes de volver a preguntar.
+            Si lo que hay apuntado es un «no tienes acceso» que vino de un
+            fallo de red, reintentar sin borrarlo no sirve de nada: se vuelve
+            a leer lo mismo y la app bloquea otra vez, una y otra vez, también
+            después de cerrarla del todo.
+          */}
           <button
-            onClick={() => window.location.reload()}
+            onClick={() => { olvidarAccesoGuardado(); window.location.reload(); }}
             className="w-full rounded-md bg-primary px-4 py-3 font-semibold text-primary-foreground"
           >
             Reintentar
           </button>
+
+          {/*
+            La salida de emergencia de la conexión alternativa.
+
+            Si el servidor propio no responde, el agente queda encerrado: la
+            app insiste en esa puerta porque la elección está guardada, y el
+            interruptor para apagarla vive en el panel de administración, al
+            que tampoco puede llegar. Desde aquí se vuelve al camino de
+            siempre sin depender de nadie.
+          */}
+          {usandoAlternativa() && (
+            <button
+              onClick={() => { recordarPermiso(false); olvidarAccesoGuardado(); window.location.reload(); }}
+              className="w-full rounded-md border-2 border-primary px-4 py-3 font-semibold text-primary"
+            >
+              Reintentar por la conexión normal
+            </button>
+          )}
           <button
             onClick={async () => { await signOut(); window.location.replace('/auth'); }}
             className="w-full rounded-md border border-border px-4 py-3 font-medium"
@@ -163,6 +191,9 @@ const App = () => (
       <Toaster />
       <Sonner />
       <InstallPrompt />
+      {/* Fuera del proveedor de sesión a propósito: tiene que poder actuar
+          aunque la sesión no se pueda comprobar, que es justo cuando hace falta. */}
+      <PuertaVigilante />
       
       <BrowserRouter>
         <AuthProvider>

@@ -1,8 +1,9 @@
 {
-  "version": "4.884",
+  "version": "4.885",
   "changelog": [
-    "La cabecera de la escala ya no se descoloca cuando falla la red: el botón de Guardar se queda siempre en su sitio. Antes, al aparecer el aviso de «Sin servidor», se salía de la pantalla justo cuando más falta hacía.",
-    "Los avisos de conexión y de cambios pendientes pasan a una franja propia debajo de los datos del vuelo, con sitio para explicarse. Cuando no hay nada que avisar, no ocupa nada.",
-    "Nueva «conexión alternativa» para quien tenga problemas con su operadora: algunas bloquean el servidor durante los partidos de fútbol y dejaban la app sin datos ni fotos. La activa el administrador a quien la necesite."
+    "ARREGLADO el bloqueo que obligaba a cerrar la app: un fallo de red de un segundo se interpretaba como «esta cuenta no tiene acceso» y además se guardaba en el móvil, así que cerrar y volver a abrir no servía de nada. Ahora un fallo se trata como fallo y nunca se guarda.",
+    "Si la conexión alternativa deja de responder, la app vuelve sola a la conexión normal. Y en la pantalla de bloqueo hay un botón para hacerlo a mano, para no quedarse nunca encerrado.",
+    "Los avisos ya no salen en mitad de la pantalla: pasan abajo, se quitan solos a los 5 segundos y no hace falta buscar la X. Además dejaban un trozo del centro sin responder al dedo aunque no hubiera ningún aviso; eso también está corregido.",
+    "El recuadro del tiempo ya no salta al centro cuando se abre el teclado: se esconde mientras escribes y vuelve al cerrarlo."
   ]
 }

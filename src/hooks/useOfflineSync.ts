@@ -247,11 +247,19 @@ export const useOfflineSync = () => {
     syncingRef.current = false;
     setSyncing(false);
 
+    /*
+     * Aquí NO se avisa de que se ha sincronizado.
+     *
+     * Esto se dispara al volver la red, al volver a la app, al enfocar la
+     * ventana y además cada 30 segundos. En rampa, con la cobertura entrando
+     * y saliendo, era un aviso detrás de otro encima del formulario.
+     *
+     * Y ya no hace falta: la franja de la cabecera enseña los cambios
+     * pendientes mientras los hay y desaparece cuando no queda ninguno. Eso
+     * dice lo mismo, de un vistazo y sin tapar nada.
+     */
     if (processed > 0) {
-      toast({
-        title: '✅ Sincronizado',
-        description: `${processed} cambio${processed > 1 ? 's' : ''} sincronizado${processed > 1 ? 's' : ''}`,
-      });
+      console.info(`[sync] ${processed} cambio(s) enviados`);
     }
   }, [user]);
 

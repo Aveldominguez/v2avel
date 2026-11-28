@@ -28,6 +28,21 @@ const writeCache = (uid: string, val: PermisosCacheados) => {
 };
 
 /**
+ * Tira la copia guardada de los permisos, de todos los usuarios de este móvil.
+ *
+ * Es la salida de emergencia. Si por lo que sea queda guardado un «no tienes
+ * acceso» que no es verdad, la app bloquea y cerrarla no arregla nada, porque
+ * al abrir vuelve a leerlo. Esto lo borra para que la siguiente consulta
+ * empiece de cero.
+ */
+export const olvidarAccesoGuardado = (): void => {
+  try {
+    const claves = Object.keys(localStorage).filter(k => k.startsWith('module_access_cache_v1_'));
+    claves.forEach(k => localStorage.removeItem(k));
+  } catch { /* ignore */ }
+};
+
+/**
  * Returns which modules the current user can access.
  * Hydrated synchronously from localStorage so it works offline.
  */
@@ -58,11 +73,36 @@ export const useModuleAccess = (): ModuleAccess => {
       if (cached && !cancelled) setState({ loading: false, error: false, ...cached });
 
       try {
-        const [{ data: roleRow }, { data: accessRows }] = await Promise.all([
+        const [rol, acceso] = await Promise.all([
           supabase.from('user_roles').select('role').eq('user_id', user.id).eq('role', 'admin').maybeSingle(),
           supabase.from('user_module_access').select('module').eq('user_id', user.id),
         ]);
 
+        /*
+         * MIRAR EL ERROR. Esto es lo que arruinó una jornada entera.
+         *
+         * La librería de Supabase no lanza excepción cuando algo falla:
+         * devuelve `data: null` y el error en un campo aparte. Antes aquí sólo
+         * se recogía `data`, así que un segundo malo de cobertura llegaba como
+         * una respuesta vacía, se interpretaba como «este usuario no tiene
+         * ningún módulo», y —lo peor— SE GUARDABA EN EL MÓVIL.
+         *
+         * A partir de ahí la app quedaba bloqueada con «no tienes módulos»,
+         * cerrarla del todo no servía de nada porque al abrir lo primero que
+         * hacía era leer esa caché envenenada, y como también decía
+         * `isAdmin: false` el administrador no podía ni entrar al panel a
+         * arreglarlo. Un fallo de red de un segundo encerraba al agente para
+         * el resto del turno.
+         *
+         * Tratándolo como lo que es —un fallo, no una respuesta— se conserva
+         * la caché buena que ya hubiera y se dice la verdad: no se ha podido
+         * comprobar.
+         */
+        const fallo = rol.error ?? acceso.error;
+        if (fallo) throw fallo;
+
+        const roleRow = rol.data;
+        const accessRows = acceso.data;
         const isAdmin = !!roleRow;
         const modules = new Set<ModuleKey>((accessRows || []).map((r: { module: ModuleKey }) => r.module));
         const next = {

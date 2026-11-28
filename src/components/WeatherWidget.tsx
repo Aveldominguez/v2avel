@@ -92,6 +92,37 @@ export function WeatherWidget({ compact = false }: WeatherWidgetProps) {
     }
   }, [compact])
 
+  /*
+   * El teclado del móvil no puede lanzar el dock a mitad de pantalla.
+   *
+   * Va anclado abajo con `fixed bottom-0`. Al abrirse el teclado, Android
+   * encoge la parte VISIBLE de la pantalla pero no la página, así que «abajo»
+   * sigue estando donde estaba: debajo del teclado o, peor, flotando en mitad
+   * de lo que el agente está rellenando. Y como sus tarjetas sí reciben el
+   * dedo, se comían los toques de esa franja. Pasó en jornada real.
+   *
+   * Mientras el teclado está abierto el dock se esconde. No se pierde nada:
+   * quien está escribiendo una hora no está mirando el METAR, y en cuanto
+   * cierra el teclado vuelve a su sitio.
+   */
+  const [tecladoAbierto, setTecladoAbierto] = useState(false)
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const mirar = () => {
+      // Más de 150 px de diferencia entre lo visible y la ventana sólo lo
+      // produce el teclado; las barras del navegador no llegan a tanto.
+      setTecladoAbierto(window.innerHeight - vv.height > 150)
+    }
+    mirar()
+    vv.addEventListener('resize', mirar)
+    vv.addEventListener('scroll', mirar)
+    return () => {
+      vv.removeEventListener('resize', mirar)
+      vv.removeEventListener('scroll', mirar)
+    }
+  }, [])
+
   useEffect(() => { refresh() }, [refresh])
 
   const alert = windAlert ? ALERT_CONFIG[windAlert] : null
@@ -134,7 +165,7 @@ export function WeatherWidget({ compact = false }: WeatherWidgetProps) {
     return (
       <div
         ref={dockRef}
-        className="aero-weather-dock fixed inset-x-0 bottom-0 z-40 px-2 pb-[max(0.35rem,env(safe-area-inset-bottom))]"
+        className={`aero-weather-dock fixed inset-x-0 bottom-0 z-40 px-2 pb-[max(0.35rem,env(safe-area-inset-bottom))]${tecladoAbierto ? ' hidden' : ''}`}
       >
         {showRaw && weather && (
           <div className="aero-weather-details mx-auto mb-2 max-w-2xl rounded-xl border border-border bg-popover p-3 shadow-2xl">

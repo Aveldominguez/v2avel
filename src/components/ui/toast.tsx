@@ -13,8 +13,27 @@ const ToastViewport = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <ToastPrimitives.Viewport
     ref={ref}
+    /*
+     * ABAJO, y sin recibir el dedo.
+     *
+     * Antes esto iba clavado al centro de la pantalla
+     * (`top-1/2 left-1/2 -translate…`). Medido en un móvil de 375x812: con un
+     * aviso en pantalla dejaba 188x114 px muertos justo encima de los campos
+     * de horas, y —lo que nadie sospechaba— con la lista VACÍA seguía habiendo
+     * un cuadrado de 32x32 px muerto en el centro exacto de todas las
+     * pantallas de la app, siempre, por el relleno del contenedor.
+     *
+     * En rampa eso es grave: los avisos de conexión y de subida pendiente
+     * saltan una y otra vez mientras la cobertura entra y sale, y caían
+     * encima de lo que el agente tenía que rellenar con el minuto contado.
+     *
+     * Ahora van abajo, el contenedor no recibe el dedo (`pointer-events-none`,
+     * y es el aviso el que lo recupera con `pointer-events-auto`) y se deja
+     * sitio al dock del tiempo, que vive pegado al borde inferior.
+     */
     className={cn(
-      "fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[100] flex max-h-screen w-auto flex-col items-center p-4",
+      "pointer-events-none fixed inset-x-0 bottom-0 z-[100] flex max-h-screen w-full flex-col items-center gap-2",
+      "p-3 pb-[max(5.5rem,calc(env(safe-area-inset-bottom)+5.5rem))]",
       className,
     )}
     {...props}
@@ -23,7 +42,7 @@ const ToastViewport = React.forwardRef<
 ToastViewport.displayName = ToastPrimitives.Viewport.displayName;
 
 const toastVariants = cva(
-  "group pointer-events-auto relative flex w-full items-center justify-between space-x-2 overflow-hidden rounded-md border px-4 py-2 pr-6 shadow-lg transition-all data-[swipe=cancel]:translate-x-0 data-[swipe=end]:translate-x-[var(--radix-toast-swipe-end-x)] data-[swipe=move]:translate-x-[var(--radix-toast-swipe-move-x)] data-[swipe=move]:transition-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[swipe=end]:animate-out data-[state=closed]:fade-out-80 data-[state=closed]:slide-out-to-right-full data-[state=open]:slide-in-from-top-full data-[state=open]:sm:slide-in-from-bottom-full",
+  "group pointer-events-auto relative flex w-full max-w-md items-center justify-between space-x-2 overflow-hidden rounded-md border px-4 py-2 pr-6 shadow-lg transition-all data-[swipe=cancel]:translate-x-0 data-[swipe=end]:translate-x-[var(--radix-toast-swipe-end-x)] data-[swipe=move]:translate-x-[var(--radix-toast-swipe-move-x)] data-[swipe=move]:transition-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[swipe=end]:animate-out data-[state=closed]:fade-out-80 data-[state=closed]:slide-out-to-right-full data-[state=open]:slide-in-from-top-full data-[state=open]:sm:slide-in-from-bottom-full",
   {
     variants: {
       variant: {
