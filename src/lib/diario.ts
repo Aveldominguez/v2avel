@@ -21,11 +21,11 @@
  */
 
 const CLAVE = 'v2avel.diario';
-const TOPE = 150;
+const TOPE = 400;
 /** Más de esto y una sola anotación larga se come el almacenamiento. */
 const MAX_TEXTO = 500;
 
-export type TipoAnotacion = 'error' | 'red' | 'guardado' | 'puerta' | 'aviso';
+export type TipoAnotacion = 'error' | 'red' | 'guardado' | 'puerta' | 'aviso' | 'bloqueo';
 
 export interface Anotacion {
   /** Hora en formato ISO, que es la primera pregunta siempre. */
@@ -59,32 +59,66 @@ const leer = (): Anotacion[] => {
   }
 };
 
+/*
+ * El diario se escribe DIFERIDO, no en cada anotación.
+ *
+ * Escribir en el almacenamiento del móvil bloquea la pantalla, y las
+ * anotaciones no llegan de una en una: cuando la red falla, los errores
+ * vienen en ráfagas de decenas seguidas. Una escritura por cada una
+ * convertiría al diario en lo que viene a diagnosticar.
+ *
+ * Se acumulan en memoria y se vuelcan como mucho una vez por segundo, y
+ * siempre al salir de la app o al mandarla a segundo plano, que es cuando de
+ * verdad se puede perder algo.
+ */
+let enMemoria: Anotacion[] | null = null;
+let relojVolcado: ReturnType<typeof setTimeout> | null = null;
+
+const volcar = (): void => {
+  if (relojVolcado) { clearTimeout(relojVolcado); relojVolcado = null; }
+  if (!enMemoria) return;
+  try {
+    localStorage.setItem(CLAVE, JSON.stringify(enMemoria.slice(-TOPE)));
+  } catch {
+    /* Almacenamiento lleno o bloqueado: se sigue sin diario. */
+  }
+};
+
 /** Apunta algo en el diario. Nunca lanza: un fallo del diario no es un fallo. */
 export function anotar(tipo: TipoAnotacion, texto: string): void {
   try {
-    const entrada: Anotacion = {
+    if (enMemoria === null) enMemoria = leer();
+    enMemoria.push({
       t: new Date().toISOString(),
       tipo,
       texto: limpiar(String(texto)),
       donde: typeof location === 'undefined' ? undefined : location.pathname,
-    };
-    const xs = leer();
-    xs.push(entrada);
+    });
     // Se tiran las más viejas: con el avión en puerta importa lo de ahora.
-    localStorage.setItem(CLAVE, JSON.stringify(xs.slice(-TOPE)));
+    if (enMemoria.length > TOPE * 2) enMemoria = enMemoria.slice(-TOPE);
+    if (!relojVolcado) relojVolcado = setTimeout(volcar, 1000);
   } catch {
     /* El diario jamás puede romper la app. */
   }
 }
 
-export const leerDiario = (): Anotacion[] => leer();
+/** Vuelca ya lo que haya pendiente. Para antes de leerlo o enviarlo. */
+export const volcarDiario = (): void => volcar();
+
+export const leerDiario = (): Anotacion[] => {
+  volcar();
+  return leer();
+};
 
 export const borrarDiario = (): void => {
+  enMemoria = null;
+  if (relojVolcado) { clearTimeout(relojVolcado); relojVolcado = null; }
   try { localStorage.removeItem(CLAVE); } catch { /* da igual */ }
 };
 
 /** El diario en texto plano, que es como se lee de verdad. */
 export function diarioComoTexto(): string {
+  volcar();
   const xs = leer();
   if (xs.length === 0) return '(sin anotaciones)';
   /*
@@ -117,6 +151,61 @@ export function diarioComoTexto(): string {
  *
  * Devuelve la función para soltarlo todo.
  */
+/**
+ * El vigilante de congelaciones.
+ *
+ * Nace de una conversación con el usuario el 30/11/2026. Se le pidió que
+ * generara un informe justo cuando la app se le congelaba — o sea, con el
+ * avión en puerta, el reloj corriendo y las manos ocupadas. Su respuesta fue
+ * la correcta: si para diagnosticar un fallo tiene que parar de trabajar,
+ * acabará apuntando las horas en papel.
+ *
+ * Así que lo apunta la app. Un reloj que debe sonar cada segundo; si suena
+ * muy tarde es que el hilo de la pantalla estuvo bloqueado todo ese rato, y
+ * eso es exactamente lo que el agente ve como «no responde ningún botón».
+ * Queda escrito con su hora y su duración, y viaja en el siguiente reporte
+ * sin que nadie tenga que hacer nada en el momento malo.
+ *
+ * OJO con los falsos positivos: con la app en segundo plano el móvil
+ * ralentiza o para los relojes a propósito, y eso NO es una congelación. Por
+ * eso sólo cuenta si la pantalla estuvo visible todo el intervalo.
+ */
+const LATIDO_MS = 1000;
+/** Por debajo de esto es el móvil haciendo sus cosas, no un bloqueo. */
+const BLOQUEO_MINIMO_MS = 3000;
+
+function vigilarCongelaciones(): () => void {
+  let ultimo = Date.now();
+  let visibleTodoElRato = true;
+
+  const alCambiarVisibilidad = () => {
+    // Cualquier paso por segundo plano invalida la medición en curso.
+    if (document.visibilityState !== 'visible') visibleTodoElRato = false;
+  };
+  document.addEventListener('visibilitychange', alCambiarVisibilidad);
+
+  const reloj = setInterval(() => {
+    const ahora = Date.now();
+    const retraso = ahora - ultimo - LATIDO_MS;
+    const sigueVisible = typeof document === 'undefined' || document.visibilityState === 'visible';
+
+    if (retraso > BLOQUEO_MINIMO_MS && visibleTodoElRato && sigueVisible) {
+      anotar('bloqueo', `la pantalla no respondió durante ${(retraso / 1000).toFixed(1)} s`);
+      // Se vuelca en el acto: una congelación larga suele acabar en cierre
+      // forzado de la app, y entonces lo que esté sólo en memoria se pierde.
+      volcar();
+    }
+
+    ultimo = ahora;
+    visibleTodoElRato = sigueVisible;
+  }, LATIDO_MS);
+
+  return () => {
+    clearInterval(reloj);
+    document.removeEventListener('visibilitychange', alCambiarVisibilidad);
+  };
+}
+
 export function engancharDiario(): () => void {
   if (typeof window === 'undefined') return () => undefined;
 
@@ -139,11 +228,22 @@ export function engancharDiario(): () => void {
     original.apply(console, args as []);
   };
 
+  // Al salir o mandar la app a segundo plano se vuelca lo pendiente: es el
+  // único momento en que de verdad se puede perder lo apuntado.
+  const alIrse = () => volcar();
+  window.addEventListener('pagehide', alIrse);
+  document.addEventListener('visibilitychange', alIrse);
+
+  const dejarDeVigilar = vigilarCongelaciones();
+
   anotar('aviso', 'app arrancada');
 
   return () => {
     window.removeEventListener('error', alFallar);
     window.removeEventListener('unhandledrejection', alRechazar);
+    window.removeEventListener('pagehide', alIrse);
+    document.removeEventListener('visibilitychange', alIrse);
+    dejarDeVigilar();
     console.error = original;
   };
 }

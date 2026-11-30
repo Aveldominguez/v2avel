@@ -76,6 +76,28 @@ export const AIRCRAFT_MODELS: Record<string, AircraftModelConfig[]> = {
   AIR_EST: [
     { model: '340F', label: 'SAAB 340F', turnaroundMinutes: 60 },
   ],
+  /*
+   * Cargueras. Los modelos de Atlas salen de su histórico real en ARION:
+   * 74Y (747-400F) y 76F (767F). De BBN y CMA CGM no hay ni un vuelo en el
+   * histórico, así que van con el genérico hasta que aparezca alguna, igual
+   * que FedEx.
+   */
+  ATLAS: [
+    { model: 'B744F', label: 'B747-400F', turnaroundMinutes: 120 },
+    { model: 'B767F', label: 'B767F', turnaroundMinutes: 90 },
+    { model: 'OTHER', label: 'Genérico', turnaroundMinutes: 90 },
+  ],
+  ATLAS_FLORES: [
+    { model: 'B744F', label: 'B747-400F', turnaroundMinutes: 120 },
+    { model: 'B767F', label: 'B767F', turnaroundMinutes: 90 },
+    { model: 'OTHER', label: 'Genérico', turnaroundMinutes: 90 },
+  ],
+  BBN: [
+    { model: 'OTHER', label: 'Genérico', turnaroundMinutes: 60 },
+  ],
+  CMA_CGM: [
+    { model: 'OTHER', label: 'Genérico', turnaroundMinutes: 90 },
+  ],
   NILE_AIR: [
     { model: 'A320', label: 'A320', turnaroundMinutes: 40 },
     { model: 'A321', label: 'A321', turnaroundMinutes: 45 },
@@ -156,8 +178,27 @@ function applyModelOverlay(airline: AirlineCode): AircraftModelConfig[] {
     .map(({ sortOrder, active, ...rest }) => rest);
 }
 
+/**
+ * Lo que se ofrece cuando una compañía no tiene modelos en el catálogo.
+ *
+ * El modelo es OBLIGATORIO para abrir la escala. El 29/11/2026 se añadieron
+ * cuatro cargueras al catálogo de compañías y se olvidó darles modelos: quien
+ * tenía un vuelo de Atlas se encontró el desplegable vacío y «Debes elegir un
+ * modelo de aeronave para continuar». No podía ni empezar la escala, con el
+ * avión en puerta y sin nada que pulsar.
+ *
+ * Una laguna del catálogo no puede impedir trabajar. Si no hay modelos, se
+ * ofrece el genérico; ya se afinará después, pero la escala se abre.
+ */
+const MODELO_GENERICO: AircraftModelConfig = {
+  model: 'OTHER',
+  label: 'Genérico',
+  turnaroundMinutes: 60,
+};
+
 export const getModelsForAirline = (airline: AirlineCode): AircraftModelConfig[] => {
-  return applyModelOverlay(airline);
+  const modelos = applyModelOverlay(airline);
+  return modelos.length > 0 ? modelos : [MODELO_GENERICO];
 };
 
 /**

@@ -79,6 +79,7 @@ import { AvisoCopiaOffline } from '@/components/AvisoCopiaOffline';
 import { NovedadesTrasActualizar } from '@/components/NovedadesTrasActualizar';
 import { CiudadesDeRuta } from '@/components/CiudadesDeRuta';
 import { ConnectivityChip } from '@/components/ConnectivityChip';
+import { EnviarDiario } from '@/components/EnviarDiario';
 import { useTheme } from '@/hooks/useTheme';
 import { APP_VERSION } from '@/config/version';
 import { useAppUpdate } from '@/hooks/useAppUpdate';
@@ -593,6 +594,11 @@ const TurnaroundList: React.FC = () => {
                     <AlertTriangle className="h-5 w-5 text-sidebar-primary" />
                     Generar informe
                   </button>
+                  {/*
+                    El diario, justo debajo de reportar un fallo: es la versión
+                    rápida de lo mismo, para cuando no hay tiempo de escribir.
+                  */}
+                  <EnviarDiario className="aero-home-menu-link" onDone={() => setMenuOpen(false)} />
                   <button onClick={abrirReporteApp} className="aero-home-menu-link flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left">
                     <Bug className="h-5 w-5 text-sidebar-primary" />
                     Reportar fallo de la app

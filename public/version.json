@@ -1,12 +1,9 @@
 {
-  "version": "4.891",
+  "version": "4.894",
   "changelog": [
-    "El botón Guardar ahora dice qué ha pasado y se queda dicho: «Guardado 20:22» en verde si subió al servidor, «En el móvil 20:22» en naranja si quedó guardado aquí esperando cobertura. Y cuando por fin sube, cambia solo a verde. Antes era un parpadeo de un segundo que no daba tiempo a ver.",
-    "El aviso de «no se ha podido comprobar con el servidor» ahora empieza diciendo lo que importa: lo que escribas SÍ se está guardando en el móvil. Lo único que no se hace sola es subirlo.",
-    "Mercancía y correo actualizados con el cuadro de la oficina: TAP pasa a IAS, AJet llega a WFS2, y se añaden Croatia y Sky Up, que no estaban y no avisaban de nada. Añadidas también cinco cargueras: BBN, CMA CGM, Atlas Air, Atlas flores y Air Est.",
-    "FedEx y Amazon ya rellenan solos la escala desde ARION. No lo hacían porque ARION los llama «TNT Airways» y «ASL Airlines»; eran 241 escalas al trimestre abriéndose en blanco, y FedEx además sin sus campos propios.",
-    "Los vuelos privados (UFO) ya se reconocen como tales en vez de decir que falta una aerolínea en el catálogo.",
-    "La conexión alternativa pasa a usarse SÓLO cuando la normal falla, y se vuelve a la normal en cuanto responde. Estar siempre en la alternativa hacía la app más lenta sin necesidad.",
-    "Si algo falla, la app ahora lo apunta en el móvil con su hora y lo envía dentro del reporte de fallo. Así un bloqueo se puede diagnosticar en vez de adivinar."
+    "ARREGLADO: Atlas Air, BBN y CMA CGM no mostraban ningún modelo de avión, así que no se podía ni empezar la escala. Atlas lleva ya sus aviones reales (B747-400F y B767F). Y si alguna compañía se queda sin modelos, ahora sale el genérico en vez de bloquear.",
+    "Nuevo en el menú: «Enviar diario de fallos». Un toque, sin escribir nada ni hacer capturas, y el administrador recibe lo que la app lleva apuntado. NO hace falta pulsarlo en el momento del fallo: guarda una jornada entera, así que puedes mandarlo al acabar el turno.",
+    "La app detecta sola cuándo se queda congelada y apunta cuántos segundos estuvo sin responder. Antes eso sólo se sabía si alguien lo contaba.",
+    "El propio diario ya no puede ser la causa de un tirón: antes escribía en el móvil cada vez que apuntaba algo y, con la red fallando, eso son decenas de escrituras seguidas."
   ]
 }

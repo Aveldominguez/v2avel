@@ -35,12 +35,39 @@ describe('diario de a bordo', () => {
   });
 
   it('se queda con lo último y no crece sin fin', () => {
-    // localStorage es síncrono: un diario que crece sin tope acabaría
-    // bloqueando la pantalla, que es el problema que viene a resolver.
-    for (let i = 0; i < 400; i++) anotar('aviso', `n${i}`);
+    /*
+     * El tope es de 400 para que quepa una JORNADA entera: el agente no puede
+     * ponerse a mandar informes con el avión en puerta, así que lo manda al
+     * terminar el turno y para entonces lo de primera hora tiene que seguir
+     * ahí. Pero tope hay, porque escribir en el almacenamiento del móvil
+     * bloquea la pantalla y eso es lo que venimos a evitar.
+     */
+    for (let i = 0; i < 1200; i++) anotar('aviso', `n${i}`);
     const xs = leerDiario();
-    expect(xs.length).toBeLessThanOrEqual(150);
-    expect(xs[xs.length - 1].texto).toBe('n399');
+    expect(xs.length).toBeLessThanOrEqual(400);
+    expect(xs[xs.length - 1].texto).toBe('n1199');
+  });
+
+  it('no escribe en el almacenamiento en cada anotación', () => {
+    /*
+     * Ésta es la que importa. Cuando la red falla, los errores llegan en
+     * ráfagas de decenas seguidas; una escritura por cada uno convertiría al
+     * diario en la causa de las congelaciones que viene a diagnosticar.
+     */
+    const real = Storage.prototype.setItem;
+    let escrituras = 0;
+    Storage.prototype.setItem = function (...args: [string, string]) {
+      if (args[0] === 'v2avel.diario') escrituras++;
+      return real.apply(this, args);
+    };
+    for (let i = 0; i < 50; i++) anotar('error', `ráfaga ${i}`);
+    const durante = escrituras;
+    const xs = leerDiario(); // leer fuerza el volcado
+    Storage.prototype.setItem = real;
+
+    expect(durante).toBe(0);            // ni una escritura durante la ráfaga
+    expect(xs.length).toBe(50);         // y no se pierde nada
+    expect(escrituras).toBe(1);         // un solo volcado
   });
 
   it('recorta una anotación enorme en vez de tragársela entera', () => {
