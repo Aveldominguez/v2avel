@@ -150,10 +150,12 @@ const TurnaroundForm: React.FC = () => {
    * importa: a esa hora apuntó el dato y a esa hora quedó a salvo.
    */
   useEffect(() => {
-    if (guardado?.donde === 'movil' && pendingCount === 0 && isOnline) {
+    // `!saving`: durante la subida la cola está vacía todavía y sin esto el
+    // botón se pondría verde antes de que el servidor haya confirmado nada.
+    if (guardado?.donde === 'movil' && pendingCount === 0 && isOnline && !saving) {
       setGuardado({ donde: 'servidor', hora: guardado.hora });
     }
-  }, [guardado, pendingCount, isOnline]);
+  }, [guardado, pendingCount, isOnline, saving]);
 
   const saveButtonRef = useRef<HTMLButtonElement | null>(null);
   const [showSaveFab, setShowSaveFab] = useState(false);
@@ -903,6 +905,23 @@ const TurnaroundForm: React.FC = () => {
     }
 
     setBorradoDetenido(false);
+
+    /*
+     * Lo primero: dejarlo a salvo en el móvil y DECIRLO YA.
+     *
+     * Antes se esperaba a que la subida terminara para confirmar nada. Con
+     * mala cobertura eso son hasta 20 segundos (el tope de las peticiones)
+     * mirando un botón que no reacciona: el 30/11/2026 hubo siete guardados
+     * abortados así, y el agente lo vivió como que la app no respondía.
+     *
+     * Y es que no hacía falta esperar: en cuanto el borrador está escrito, lo
+     * apuntado está a salvo aunque se cierre la app o se acabe la batería. Se
+     * confirma eso al instante, y cuando la subida llega el botón pasa a
+     * verde. Si no llega, se queda en ámbar, que es la verdad.
+     */
+    flushDraft();
+    marcarGuardado('movil');
+
     setSaving(true);
     try {
       const finalTimes = getTimesWithFlightInfo(extra);
@@ -1309,15 +1328,23 @@ const TurnaroundForm: React.FC = () => {
                   —ámbar en el móvil, verde arriba—, y además el texto se
                   recorta antes que empujar a nadie.
                 */}
+                {/*
+                  El RESULTADO manda sobre el «Guardando». En cuanto el dato
+                  está en el móvil ya es verdad que está guardado, aunque la
+                  subida siga en marcha: la rueda del icono dice que sigue
+                  intentándolo, y el texto dice dónde está a salvo mientras
+                  tanto. Esperar al servidor para decir algo era dejar al
+                  agente mirando un botón mudo hasta veinte segundos.
+                */}
                 <span className="truncate">
-                  {saving ? 'Guardando' : guardado ? (
+                  {guardado ? (
                     <>
                       <span className="hidden min-[430px]:inline">
                         {guardado.donde === 'servidor' ? 'Guardado ' : 'En el móvil '}
                       </span>
                       {guardado.hora}
                     </>
-                  ) : 'Guardar'}
+                  ) : saving ? 'Guardando' : 'Guardar'}
                 </span>
               </Button>
             </div>
@@ -1968,11 +1995,11 @@ const TurnaroundForm: React.FC = () => {
               <Save className="h-5 w-5" />
             )}
             <span>
-              {saving ? 'Guardando…' : guardado
+              {guardado
                 ? (guardado.donde === 'servidor'
                     ? `Guardado a las ${guardado.hora}`
-                    : `Guardado en el móvil a las ${guardado.hora} · subirá solo`)
-                : 'Guardar'}
+                    : `Guardado en el móvil a las ${guardado.hora}${saving ? ' · subiendo…' : ' · subirá solo'}`)
+                : saving ? 'Guardando…' : 'Guardar'}
             </span>
           </button>
         </div>

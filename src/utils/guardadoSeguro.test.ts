@@ -231,3 +231,46 @@ describe('los partes de viento también están protegidos', () => {
     )).toBe(true);
   });
 });
+
+describe('el borrador no puede esconder los adjuntos del servidor', () => {
+  /*
+   * La W46729 del 30/11/2026. El servidor tenía dos hojas de carga; el
+   * borrador del móvil era posterior pero se había guardado ANTES de
+   * subirlas. Como sólo faltaba un tipo de dato, el borrador ganaba y la
+   * escala salía con «Hoja de carga 0». El agente se pasó la mañana con el
+   * aviso rojo de «guardado automático detenido», que hacía bien su trabajo
+   * pero dejaba el autoguardado apagado.
+   */
+  const servidorConHojas = {
+    times: { loadingSheetUrls: ['r2:u1/a.jpg', 'r2:u1/b.jpg'], calzosLlegada: '08:23' },
+    fieldValues: [],
+    observations: '',
+    updatedAt: 1000,
+  } as never;
+
+  it('un borrador MÁS NUEVO pero sin las hojas de carga NO manda', () => {
+    const borradorSinHojas = {
+      times: { calzosLlegada: '08:23', inicioDescarga: '08:29' },
+      fieldValues: [],
+      observations: '',
+      savedAt: 9999,       // posterior al servidor
+    } as never;
+    expect(mandaElBorrador(borradorSinHojas, servidorConHojas)).toBe(false);
+  });
+
+  it('si el borrador SÍ trae las hojas, manda él por ser más nuevo', () => {
+    const borradorCompleto = {
+      times: { loadingSheetUrls: ['r2:u1/a.jpg', 'r2:u1/b.jpg'], calzosLlegada: '08:23', finDescarga: '08:30' },
+      fieldValues: [],
+      observations: '',
+      savedAt: 9999,
+    } as never;
+    expect(mandaElBorrador(borradorCompleto, servidorConHojas)).toBe(true);
+  });
+
+  it('sin adjuntos de por medio, sigue mandando el más reciente', () => {
+    const servidor = { times: { calzosLlegada: '08:23' }, fieldValues: [], observations: '', updatedAt: 1000 } as never;
+    const borrador = { times: { calzosLlegada: '08:23', finDescarga: '08:30' }, fieldValues: [], observations: '', savedAt: 9999 } as never;
+    expect(mandaElBorrador(borrador, servidor)).toBe(true);
+  });
+});

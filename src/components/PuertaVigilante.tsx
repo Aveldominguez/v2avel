@@ -28,7 +28,28 @@ import { anotar } from '@/lib/diario';
 
 /** Cuándo se cambió por última vez, para no estar yendo y viniendo. */
 const CLAVE_ULTIMO_CAMBIO = 'v2avel.puerta.ultimoCambio';
-const DESCANSO_MS = 3 * 60_000;
+
+/*
+ * Media hora entre cambios, no tres minutos.
+ *
+ * El 30/11/2026, con la cobertura entrando y saliendo en rampa, el vigilante
+ * cambió de puerta a las 08:23 y otra vez a las 08:37. Cada cambio RECARGA la
+ * app, y el agente estaba en plena escala: lo vivió como que la app se le
+ * quedaba congelada. Con mala cobertura las dos puertas fallan a ratos, así
+ * que ir y venir no arregla nada y molesta mucho.
+ */
+const DESCANSO_MS = 30 * 60_000;
+
+/**
+ * ¿Está el agente dentro de una escala?
+ *
+ * Si lo está, NO se recarga la app pase lo que pase. Una recarga en mitad de
+ * un turnaround es justo lo que no se puede hacer: pierde el foco, cierra el
+ * teclado, lo manda al principio de la pantalla y, con mala cobertura, deja
+ * la app en blanco un buen rato. El cambio de puerta espera a que salga.
+ */
+const dentroDeUnaEscala = (): boolean =>
+  typeof location !== 'undefined' && location.pathname.startsWith('/turnaround/');
 
 const ESPERA_MS = 8000;
 const CADA_MS = 45_000;
@@ -88,6 +109,8 @@ export const PuertaVigilante: React.FC = () => {
 
     const revisar = async () => {
       if (!vivo || mirando || !puedeCambiar()) return;
+      // Nunca en mitad de una escala. Ya se mirará al salir.
+      if (dentroDeUnaEscala()) return;
       mirando = true;
       try {
         if (usandoAlternativa()) {
@@ -98,7 +121,15 @@ export const PuertaVigilante: React.FC = () => {
         // En la normal sólo se actúa si la app ya está diciendo que no llega:
         // preguntar por preguntar gastaría datos y batería sin motivo.
         if (llegaAlServidor) return;
+        /*
+         * Se pregunta DOS veces, separadas, antes de dar por muerta la puerta
+         * buena. Un fallo suelto en rampa es lo más normal del mundo; cambiar
+         * de puerta por uno solo fue lo que provocó el baile del 30/11.
+         */
         if (await contesta(normal)) return;          // Fue un tropiezo; sigue valiendo.
+        await new Promise(r => setTimeout(r, 5000));
+        if (!vivo || dentroDeUnaEscala()) return;
+        if (await contesta(normal)) return;          // Se recuperó: no se toca.
         if (await contesta(PUERTA_ALTERNATIVA.supabase)) cambiarA('alternativa');
       } finally {
         mirando = false;

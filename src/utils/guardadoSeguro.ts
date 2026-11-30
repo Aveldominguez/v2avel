@@ -149,6 +149,29 @@ export const mandaElBorrador = (
 ): boolean => {
   if (!borrador) return false;
   if (!servidor) return true;
-  if (tiposQueSeVacian(servidor, borrador).length >= 2) return false;
+
+  const faltan = tiposQueSeVacian(servidor, borrador);
+  if (faltan.length >= 2) return false;
+
+  /*
+   * UN SOLO tipo basta si lo que falta son ARCHIVOS.
+   *
+   * Pasó el 30/11/2026 con la W46729. El servidor tenía dos hojas de carga;
+   * el borrador del móvil era posterior pero se había guardado antes de
+   * subirlas, así que no las tenía. Como sólo faltaba UN tipo, el borrador
+   * ganaba y la escala aparecía en pantalla con «Hoja de carga 0».
+   *
+   * A partir de ahí, el agente se pasó la mañana peleándose con el aviso de
+   * «guardado automático detenido»: la protección hacía bien su trabajo
+   * —impedía subir una versión sin las hojas— pero el autoguardado quedaba
+   * apagado y había que guardar a mano una y otra vez.
+   *
+   * Un adjunto no se "quita" sin querer: o se borra a propósito, o es que el
+   * borrador es más viejo de lo que dice su fecha. Ante la duda, mandan los
+   * archivos del servidor. Una hoja de carga no se puede volver a hacer: el
+   * avión ya se ha ido.
+   */
+  if (faltan.includes(NOMBRES.adjuntos)) return false;
+
   return borrador.savedAt > servidor.updatedAt;
 };
