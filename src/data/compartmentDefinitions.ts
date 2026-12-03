@@ -1417,6 +1417,39 @@ export const EUROWINGS_A320_COMPARTMENTS: CompartmentDefinition[] = [
   },
 ];
 
+// Eurowings A321
+//
+// Hasta el 03/12/2026 este modelo NO tenía definición propia: se le prestaba
+// la de Wizz Air, con las normas de carga de Wizz dentro («hasta 90 maletas»,
+// «Resto aquí») y sin Compartimiento 2. O sea, el agente de Eurowings leía
+// instrucciones de otra compañía.
+//
+// Reparto según el cuadro de la oficina: una bodega por compartimiento, igual
+// que el A319 y el A320 de Eurowings. Del 3 en adelante son los de la parte
+// trasera del avión, y el 5 es el bulk.
+export const EUROWINGS_A321_COMPARTMENTS: CompartmentDefinition[] = [
+  {
+    id: 'eurowings-a321-comp1', airline: 'EUROWINGS', compartmentName: 'COMPARTIMIENTO 1 FWD',
+    holds: [{ id: createHoldId('EUROWINGS', 'a321-1'), label: 'Bodega 1' }],
+  },
+  {
+    id: 'eurowings-a321-comp2', airline: 'EUROWINGS', compartmentName: 'COMPARTIMIENTO 2 FWD',
+    holds: [{ id: createHoldId('EUROWINGS', 'a321-2'), label: 'Bodega 2' }],
+  },
+  {
+    id: 'eurowings-a321-comp3', airline: 'EUROWINGS', compartmentName: 'COMPARTIMIENTO 3 AFT',
+    holds: [{ id: createHoldId('EUROWINGS', 'a321-3'), label: 'Bodega 3' }],
+  },
+  {
+    id: 'eurowings-a321-comp4', airline: 'EUROWINGS', compartmentName: 'COMPARTIMIENTO 4 AFT',
+    holds: [{ id: createHoldId('EUROWINGS', 'a321-4'), label: 'Bodega 4' }],
+  },
+  {
+    id: 'eurowings-a321-bulk5', airline: 'EUROWINGS', compartmentName: 'BULK 5 AFT',
+    holds: [{ id: createHoldId('EUROWINGS', 'a321-5'), label: 'Bodega 5' }],
+  },
+];
+
 // TAP 321 Granel
 export const TAP_321_GRANEL_COMPARTMENTS: CompartmentDefinition[] = [
   {
@@ -1795,7 +1828,7 @@ const getCompartmentsByAirlineRaw = (airline: AirlineCode, aircraftModel?: strin
   }
   if (airline === 'EUROWINGS') {
     if (aircraftModel === 'A319') return EUROWINGS_A319_COMPARTMENTS;
-    if (aircraftModel === 'A321') return WIZZ_A321_COMPARTMENTS.map(c => ({ ...c, id: c.id.replace('wizz', 'eurowings'), airline: 'EUROWINGS' as AirlineCode }));
+    if (aircraftModel === 'A321') return EUROWINGS_A321_COMPARTMENTS;
     if (aircraftModel === 'A320') return EUROWINGS_A320_COMPARTMENTS;
     return [];
   }
