@@ -36,13 +36,34 @@ export function useBackgroundUpload({
   const [pending, setPending] = useState<PendingUpload[]>([]);
   const uploadQueueRef = useRef<PendingUpload[]>([]);
   const isProcessingRef = useRef(false);
+  /*
+   * Cuántas subidas ha dado por empezadas ESTE formulario y todavía no ha
+   * dado por terminadas. Hace falta para soltarlas al salir de la pantalla.
+   */
+  const contadasRef = useRef(0);
   const serverUrlsRef = useRef(serverUrls);
   serverUrlsRef.current = serverUrls;
 
-  // Cleanup blob URLs on unmount
   useEffect(() => {
     return () => {
       pending.forEach(p => URL.revokeObjectURL(p.localUrl));
+
+      /*
+       * Y SOLTAR LAS SUBIDAS QUE QUEDEN A MEDIAS.
+       *
+       * Esto faltaba, y costó jornadas. El contador de subidas en marcha es
+       * de toda la app y vive en memoria; el botón Guardar se niega a
+       * funcionar mientras no esté a cero, para no dejar una foto fuera de la
+       * escala. Al salir de la pantalla con una subida a medias —porque se
+       * cae la red y se reintenta, porque se navega atrás— nadie lo bajaba:
+       * se quedaba en uno PARA SIEMPRE y Guardar no volvía a funcionar hasta
+       * cerrar la app del todo.
+       *
+       * Visto en el diario del 03/12/2026: «Guardar bloqueado: 1 subida(s) a
+       * medias» a las 17:53 y otra vez a las 18:30, en la misma escala.
+       */
+      for (let i = contadasRef.current; i > 0; i--) uploadFinished();
+      contadasRef.current = 0;
     };
   }, []); // intentionally empty - cleanup on unmount only
 
@@ -83,6 +104,7 @@ export function useBackgroundUpload({
 
       uploadQueueRef.current = uploadQueueRef.current.slice(1);
       uploadFinished();
+      contadasRef.current = Math.max(0, contadasRef.current - 1);
     }
 
     isProcessingRef.current = false;
@@ -165,6 +187,7 @@ export function useBackgroundUpload({
         const item: PendingUpload = { localUrl, file, status: 'uploading', backupId };
         setPending(prev => [...prev, item]);
         uploadStarted();
+        contadasRef.current += 1;
         uploadQueueRef.current = [...uploadQueueRef.current, item];
         añadidas += 1;
         processQueue();
@@ -198,7 +221,10 @@ export function useBackgroundUpload({
     setPending(prev => prev.filter(p => p.localUrl !== localUrl));
     const seguiaEnCola = uploadQueueRef.current.some(p => p.localUrl === localUrl);
     uploadQueueRef.current = uploadQueueRef.current.filter(p => p.localUrl !== localUrl);
-    if (seguiaEnCola) uploadFinished();
+    if (seguiaEnCola) {
+      uploadFinished();
+      contadasRef.current = Math.max(0, contadasRef.current - 1);
+    }
   }, [pending]);
 
   const retryFailed = useCallback((localUrl: string) => {
@@ -209,6 +235,7 @@ export function useBackgroundUpload({
     if (item) {
       item.status = 'uploading';
       uploadStarted();
+      contadasRef.current += 1;
       uploadQueueRef.current.push(item);
       processQueue();
     }

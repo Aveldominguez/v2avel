@@ -7,6 +7,8 @@ import { pruneDrafts } from "./lib/turnaroundDraft";
 import { aplicarClasesTema, igualarTemaDeLaCasa } from "./lib/theme";
 import { engancharDiario } from "./lib/diario";
 import { vigilarPantallaApagada } from "./lib/desbloquear";
+import { vigilarSubidasAtascadas } from "./lib/uploadTracker";
+import { anotar } from "./lib/diario";
 
 // El diario, lo PRIMERO de todo: si algo revienta durante el arranque, es
 // justo lo que luego nadie puede reconstruir. Ver src/lib/diario.ts.
@@ -16,6 +18,10 @@ engancharDiario();
 // apagada sin ningún diálogo abierto, se vuelve a encender sola.
 // Ver src/lib/desbloquear.ts.
 vigilarPantallaApagada();
+
+// Un contador de subidas atascado deja el botón Guardar inservible el resto
+// de la escala. Ver src/lib/uploadTracker.ts.
+vigilarSubidasAtascadas((texto) => anotar("guardado", texto));
 
 // El tema se aplica ANTES del primer render, para que las rutas sin botón de
 // tema (p. ej. el formulario) no parpadeen con el aspecto equivocado.
