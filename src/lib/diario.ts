@@ -132,9 +132,12 @@ export function diarioComoTexto(): string {
   const local = (iso: string): string => {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return iso;
-    const dia = d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' });
-    const hora = d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    return `${dia} ${hora}`;
+    // A mano y no con `toLocaleDateString`: según el móvil, ese devuelve
+    // «3/12» o «03/12», y un diario que se lee en columnas tiene que salir
+    // siempre igual de ancho.
+    const dd = (n: number) => String(n).padStart(2, '0');
+    return `${dd(d.getDate())}/${dd(d.getMonth() + 1)} `
+      + `${dd(d.getHours())}:${dd(d.getMinutes())}:${dd(d.getSeconds())}`;
   };
 
   return xs
