@@ -52,6 +52,44 @@ describe('desbloquear la pantalla', () => {
     expect(document.body.style.pointerEvents).not.toBe('none');
   });
 
+  it('detecta y quita el INERTE de la raíz, que impide hasta escribir', () => {
+    /*
+     * La tercera forma de apagar la página, y la que se le escapaba al
+     * desbloqueador: para que un diálogo sea modal, la librería marca el
+     * resto de la app como inerte. Con eso puesto no se puede pulsar NI
+     * ESCRIBIR — justo lo que describía el agente— y no se toca el cuerpo,
+     * así que mirando sólo ahí no se veía nada.
+     */
+    const raiz = document.createElement('div');
+    raiz.id = 'root';
+    raiz.setAttribute('inert', '');
+    document.body.appendChild(raiz);
+    pasar(5000);
+    expect(raiz.hasAttribute('inert')).toBe(false);
+    raiz.remove();
+  });
+
+  it('quita también el aria-hidden que se quedó puesto', () => {
+    const raiz = document.createElement('div');
+    raiz.id = 'root';
+    raiz.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(raiz);
+    pasar(5000);
+    expect(raiz.getAttribute('aria-hidden')).toBeNull();
+    raiz.remove();
+  });
+
+  it('NO quita el inerte si hay un diálogo abierto de verdad', () => {
+    const raiz = document.createElement('div');
+    raiz.id = 'root';
+    raiz.setAttribute('inert', '');
+    document.body.appendChild(raiz);
+    document.body.insertAdjacentHTML('beforeend', '<div role="dialog" data-state="open">¿Eliminar?</div>');
+    pasar(10000);
+    expect(raiz.hasAttribute('inert')).toBe(true);
+    raiz.remove();
+  });
+
   it('también quita el bloqueo del desplazamiento', () => {
     document.body.setAttribute('data-scroll-locked', '');
     pasar(5000);

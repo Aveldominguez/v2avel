@@ -46,10 +46,32 @@ const hayAlgoAbierto = (): boolean => {
   return selectores.some((s) => document.querySelector(s) !== null);
 };
 
+/**
+ * La raíz de la app: lo que se apaga cuando se abre un diálogo.
+ */
+const raiz = (): HTMLElement | null => document.getElementById('root');
+
 const paginaApagada = (): boolean => {
   if (document.body.style.pointerEvents === 'none') return true;
   // La librería también marca el cuerpo al bloquear el desplazamiento.
-  return document.body.hasAttribute('data-scroll-locked');
+  if (document.body.hasAttribute('data-scroll-locked')) return true;
+
+  /*
+   * Y LA TERCERA FORMA, que es la que faltaba.
+   *
+   * Para que un diálogo sea de verdad modal, la librería no sólo apaga el
+   * ratón: marca TODO LO DEMÁS como inerte (`inert`) o escondido para
+   * lectores (`aria-hidden`). Con `inert` puesto no se puede pulsar NI
+   * ESCRIBIR en nada de debajo — que es exactamente lo que describe el
+   * agente: «no me deja escribir ni anotar ninguna hora ni texto».
+   *
+   * Y lo importante: `inert` se pone en la raíz de la app, no en el cuerpo.
+   * El desbloqueador miraba sólo el cuerpo, así que este caso se le escapaba
+   * entero y no quedaba ni rastro en el diario. El 04/12/2026 hubo 55
+   * minutos de silencio absoluto y un reinicio; encaja.
+   */
+  const r = raiz();
+  return !!r && (r.hasAttribute('inert') || r.getAttribute('aria-hidden') === 'true');
 };
 
 /**
@@ -77,9 +99,21 @@ export function vigilarPantallaApagada(): () => void {
     if (sospechas < 2) return;
     sospechas = 0;
 
+    const comoEstaba = [
+      document.body.style.pointerEvents === 'none' && 'sin ratón',
+      document.body.hasAttribute('data-scroll-locked') && 'sin desplazamiento',
+      raiz()?.hasAttribute('inert') && 'INERTE (no se podía ni escribir)',
+      raiz()?.getAttribute('aria-hidden') === 'true' && 'oculta',
+    ].filter(Boolean).join(', ');
+
     document.body.style.removeProperty('pointer-events');
     document.body.removeAttribute('data-scroll-locked');
-    anotar('bloqueo', 'la pantalla estaba apagada sin ningún diálogo abierto; se ha vuelto a encender');
+    const r = raiz();
+    if (r) {
+      r.removeAttribute('inert');
+      if (r.getAttribute('aria-hidden') === 'true') r.removeAttribute('aria-hidden');
+    }
+    anotar('bloqueo', `la pantalla estaba apagada (${comoEstaba}) sin ningún diálogo abierto; se ha vuelto a encender`);
   }, CADA_MS);
 
   return () => clearInterval(reloj);

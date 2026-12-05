@@ -8,6 +8,7 @@ import { aplicarClasesTema, igualarTemaDeLaCasa } from "./lib/theme";
 import { engancharDiario } from "./lib/diario";
 import { vigilarPantallaApagada } from "./lib/desbloquear";
 import { vigilarSubidasAtascadas } from "./lib/uploadTracker";
+import { latir, revisarLatidoAnterior } from "./lib/latido";
 import { anotar } from "./lib/diario";
 
 // El diario, lo PRIMERO de todo: si algo revienta durante el arranque, es
@@ -18,6 +19,12 @@ engancharDiario();
 // apagada sin ningún diálogo abierto, se vuelve a encender sola.
 // Ver src/lib/desbloquear.ts.
 vigilarPantallaApagada();
+
+// El pulso: deja constancia de que la app seguía viva. Si muere del todo, el
+// vigilante de congelaciones no llega a avisar nunca porque no vuelve a
+// ejecutarse; esto lo cuenta al arrancar. Ver src/lib/latido.ts.
+revisarLatidoAnterior();
+latir();
 
 // Un contador de subidas atascado deja el botón Guardar inservible el resto
 // de la escala. Ver src/lib/uploadTracker.ts.

@@ -73,10 +73,12 @@ const leer = (): Anotacion[] => {
  */
 let enMemoria: Anotacion[] | null = null;
 let relojVolcado: ReturnType<typeof setTimeout> | null = null;
+let ultimoVolcado = 0;
 
 const volcar = (): void => {
   if (relojVolcado) { clearTimeout(relojVolcado); relojVolcado = null; }
   if (!enMemoria) return;
+  ultimoVolcado = Date.now();
   try {
     localStorage.setItem(CLAVE, JSON.stringify(enMemoria.slice(-TOPE)));
   } catch {
@@ -96,6 +98,26 @@ export function anotar(tipo: TipoAnotacion, texto: string): void {
     });
     // Se tiran las más viejas: con el avión en puerta importa lo de ahora.
     if (enMemoria.length > TOPE * 2) enMemoria = enMemoria.slice(-TOPE);
+
+    /*
+     * LOS ERRORES SE VUELCAN EN EL ACTO.
+     *
+     * El volcado diferido evita que una ráfaga de errores bloquee la
+     * pantalla, pero dejó el diario ciego ante lo único que de verdad
+     * importa: si el hilo de la app se para y no vuelve, el temporizador no
+     * llega a dispararse nunca y lo último —justo lo que explica el
+     * bloqueo— se pierde al cerrar la app. Pasó el 04/12/2026: 55 minutos
+     * sin una sola línea y luego un reinicio.
+     *
+     * Así que un error se escribe ya, pero como mucho cinco veces por
+     * segundo: suficiente para no perder el último antes de morir, y poco
+     * para que una ráfaga no se note.
+     */
+    const urgente = tipo === 'error' || tipo === 'bloqueo';
+    if (urgente && Date.now() - ultimoVolcado > 200) {
+      volcar();
+      return;
+    }
     if (!relojVolcado) relojVolcado = setTimeout(volcar, 1000);
   } catch {
     /* El diario jamás puede romper la app. */
