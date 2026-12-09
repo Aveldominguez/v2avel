@@ -195,8 +195,10 @@ describe('Air Malta y Wizz Air Malta no se pisan', () => {
     // Por nombre no cruza, y es el segundo intento —el número de vuelo— el
     // que la resuelve. Es la misma red que ya salva a FedEx ("TNT AIRWAYS").
     expect(match('KM MALTA AIRLINES')).not.toBe('WIZZ');
-    expect(matchAirlineByFlightNumber('KM644', lista)?.code).toBe('AIR_MALTA');
-    expect(matchAirlineByFlightNumber('KM0644', lista)?.code).toBe('AIR_MALTA');
+    // Los dos vuelos reales del 07/12/2026, vistos en ARION.
+    expect(matchAirlineByFlightNumber('KM586', lista)?.code).toBe('AIR_MALTA');
+    expect(matchAirlineByFlightNumber('KM587', lista)?.code).toBe('AIR_MALTA');
+    expect(matchAirlineByFlightNumber('KM0586', lista)?.code).toBe('AIR_MALTA');
   });
 
   it('y el número de vuelo de Wizz no se va a Air Malta', () => {

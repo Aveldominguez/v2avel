@@ -321,3 +321,45 @@ Supabase no son `Error`: son objetos planos con `message`, `code` y
 inútiles justo en el momento que importaba.
 **Protege ahora:** `src/lib/decirElFallo.ts` saca el mensaje, el código y el
 detalle de cualquier cosa que le echen, y nunca devuelve `[object Object]`.
+
+---
+
+## Dar de alta una aerolínea casi le roba los vuelos a otra (09/12/2026)
+
+### «WIZZ AIR MALTA» contiene dos compañías
+Al dar de alta **Air Malta**, el cruce de nombres de ARION empezó a resolver
+«WIZZ AIR MALTA» como Air Malta. Ese nombre contiene a la vez «WIZZ AIR» (7
+letras) y «AIR MALTA» (8), y el cruce prefería la coincidencia más larga.
+
+Wizz Air Malta es la filial maltesa de Wizz y opera buena parte de sus vuelos
+en Madrid: **715 escalas en el histórico**, la compañía principal. Esos vuelos
+se habrían abierto con las bodegas, los campos y la mercancía de otra
+compañía.
+
+**Lo cazó el test**, no una revisión a mano: hay un caso que guarda las
+aerolíneas que ya funcionaban y falló al primer intento.
+
+**Protege ahora:** ARION escribe primero el operador y le añade detrás el país
+o la forma jurídica («WIZZ AIR malta», «ALBA STAR s.a.», «AZUL brazilian
+airli»). Así que manda la coincidencia **pegada al principio** del nombre, y
+sólo entre ésas decide la longitud.
+
+### El prefijo que no estaba en la base de datos
+Air Malta no tiene **ni un vuelo** en el histórico de escalas, así que el
+prefijo no se pudo sacar de ahí. Resultó que ARION sí los publica —KM586 de
+llegada y KM587 de salida el 07/12/2026— y que no hay escala guardada porque
+**el agente no pudo abrirla**: la compañía no estaba en el catálogo.
+
+Por nombre tampoco cruzaría: desde que Air Malta cerró en marzo de 2024 la
+operación es de KM Malta Airlines, y ese nombre no se parece a «Air Malta».
+La salva el segundo intento, el cruce **por número de vuelo**, que es la misma
+red que ya recoge a FedEx cuando llega como «TNT AIRWAYS».
+
+### «Elígela a mano» era un callejón sin salida
+Cuando ARION manda una compañía que no está en el catálogo, la app avisaba con
+«esa aerolínea no está en el catálogo, **elígela a mano**». Si no está, no hay
+nada que elegir: el 07/12 el agente se quedó con el avión en el puesto.
+
+**Protege ahora:** el aviso dice la salida que ya existía y nadie había dicho
+—abrir la escala con **Sin Marca**, que lleva bodegas genéricas de todos los
+modelos— y pide reportarlo al terminar para darla de alta.

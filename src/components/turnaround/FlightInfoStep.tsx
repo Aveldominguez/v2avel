@@ -357,7 +357,13 @@ export const FlightInfoStep: React.FC<FlightInfoStepProps> = ({
         toast(
           esAviacionPrivada(data.airline_code ?? '', data.flight_number ?? '')
             ? 'Este vuelo es de aviación privada: no lo lleva ninguna compañía del catálogo.'
-            : `ARION dice «${data.airline_code}»: esa aerolínea no está en el catálogo. Elígela a mano.`,
+            // «Elígela a mano» era un callejón sin salida: si la compañía no
+            // está, no hay nada que elegir. Pasó de verdad el 07/12/2026 con
+            // Air Malta (KM586/KM587) y el agente se quedó con el avión en el
+            // puesto sin poder abrir la escala. La salida existe y se llama
+            // «Sin Marca», que lleva bodegas genéricas de todos los modelos;
+            // lo que faltaba era decirlo.
+            : `ARION dice «${data.airline_code}»: esa compañía no está en el catálogo. Abre la escala con «Sin Marca», que lleva bodegas genéricas, y repórtalo al terminar para darla de alta.`,
           { duration: 6000 },
         );
       }

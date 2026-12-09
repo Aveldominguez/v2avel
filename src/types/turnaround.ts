@@ -846,9 +846,14 @@ export const AIRLINE_PREFIXES: Record<string, string> = {
   AZUL: 'AD',
   EUROWINGS: 'EW',
   /*
-   * Air Malta vuela con KM, el mismo código que hereda KM Malta
-   * Airlines, que es quien opera desde que Air Malta cerró en marzo de
-   * 2024. En plataforma se la sigue llamando Air Malta.
+   * Air Malta va con KM, comprobado en ARION: KM586 de llegada y KM587 de
+   * salida el 07/12/2026. No sale en el histórico de escalas porque ese día
+   * la compañía todavía no estaba en el catálogo y el agente NO PUDO ABRIR LA
+   * ESCALA; lo reportó de palabra.
+   *
+   * KM es el código que heredó KM Malta Airlines cuando Air Malta cerró en
+   * marzo de 2024, así que es como ARION la va a nombrar de aquí en adelante.
+   * En plataforma se la sigue llamando Air Malta.
    */
   AIR_MALTA: 'KM',
   CROATIA: 'OU',
