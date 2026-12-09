@@ -1417,6 +1417,43 @@ export const EUROWINGS_A320_COMPARTMENTS: CompartmentDefinition[] = [
   },
 ];
 
+// Air Malta A320
+//
+// Dictado por el supervisor el 09/12/2026. Las puertas van marcadas con 🚪 en
+// la 11, la 41 y la 5, que es por donde se carga.
+//
+// Ojo al reparto, que no es el de un A320 cualquiera: el compartimiento 1
+// lleva TRES bodegas (11, 12 y 13), el 3 lleva dos, el 4 otras dos y el bulk
+// una. No hay compartimiento 2.
+export const AIR_MALTA_A320_COMPARTMENTS: CompartmentDefinition[] = [
+  {
+    id: 'airmalta-a320-comp1', airline: 'AIR_MALTA', compartmentName: 'COMPARTIMIENTO 1 FWD',
+    holds: [
+      { id: createHoldId('AIR_MALTA', 'a320-11'), label: 'Bodega 11 🚪' },
+      { id: createHoldId('AIR_MALTA', 'a320-12'), label: 'Bodega 12' },
+      { id: createHoldId('AIR_MALTA', 'a320-13'), label: 'Bodega 13' },
+    ],
+  },
+  {
+    id: 'airmalta-a320-comp3', airline: 'AIR_MALTA', compartmentName: 'COMPARTIMIENTO 3 AFT',
+    holds: [
+      { id: createHoldId('AIR_MALTA', 'a320-31'), label: 'Bodega 31' },
+      { id: createHoldId('AIR_MALTA', 'a320-32'), label: 'Bodega 32' },
+    ],
+  },
+  {
+    id: 'airmalta-a320-comp4', airline: 'AIR_MALTA', compartmentName: 'COMPARTIMIENTO 4',
+    holds: [
+      { id: createHoldId('AIR_MALTA', 'a320-41'), label: 'Bodega 41 🚪' },
+      { id: createHoldId('AIR_MALTA', 'a320-42'), label: 'Bodega 42' },
+    ],
+  },
+  {
+    id: 'airmalta-a320-bulk', airline: 'AIR_MALTA', compartmentName: 'Bulk',
+    holds: [{ id: createHoldId('AIR_MALTA', 'a320-5'), label: 'Bodega 5 🚪' }],
+  },
+];
+
 // Eurowings A321
 //
 // Hasta el 03/12/2026 este modelo NO tenía definición propia: se le prestaba
@@ -1826,6 +1863,10 @@ const getCompartmentsByAirlineRaw = (airline: AirlineCode, aircraftModel?: strin
     if (aircraftModel === 'A220-300') return CROATIA_A220_COMPARTMENTS;
     return [];
   }
+  // Sin mirar el modelo a propósito: sólo vuelan A320, y si ARION llegara a
+  // publicar otro modelo es mejor darle las bodegas que ya conocemos que
+  // dejar la tabla vacía y que el agente no pueda cargar nada.
+  if (airline === 'AIR_MALTA') return AIR_MALTA_A320_COMPARTMENTS;
   if (airline === 'EUROWINGS') {
     if (aircraftModel === 'A319') return EUROWINGS_A319_COMPARTMENTS;
     if (aircraftModel === 'A321') return EUROWINGS_A321_COMPARTMENTS;

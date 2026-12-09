@@ -65,6 +65,9 @@ export const AIRCRAFT_MODELS: Record<string, AircraftModelConfig[]> = {
     { model: 'A320', label: 'A320', turnaroundMinutes: 40 },
     { model: 'A321', label: 'A321', turnaroundMinutes: 45 },
   ],
+  AIR_MALTA: [
+    { model: 'A320', label: 'A320', turnaroundMinutes: 45 },
+  ],
   EUROWINGS: [
     { model: 'A319', label: 'A319', turnaroundMinutes: 40 },
     { model: 'A320', label: 'A320', turnaroundMinutes: 40 },

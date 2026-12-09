@@ -3,6 +3,8 @@ import { matchAirlineByArionName, matchAirlineByFlightNumber, esAviacionPrivada,
 import { AIRLINES, AIRLINE_PREFIXES } from '@/types/turnaround';
 
 const match = (arion: string) => matchAirlineByArionName(arion, AIRLINES)?.code ?? null;
+/** El catálogo tal como lo recibe la escala: con el prefijo de cada compañía. */
+const lista = AIRLINES.map((a) => ({ ...a, prefix: AIRLINE_PREFIXES[a.code] }));
 
 describe('normalizeAirlineName', () => {
   it('quita espacios, puntos y guiones bajos', () => {
@@ -25,6 +27,8 @@ describe('matchAirlineByArionName · nombres reales de ARION', () => {
     expect(match('ITA')).toBe('ITA');
     expect(match('AIR CANADA')).toBe('AIR_CANADA');
     expect(match('WIZZ AIR MALTA')).toBe('WIZZ');
+    expect(match('WIZZ AIR MALTA LTD')).toBe('WIZZ');
+    expect(match('WIZZAIR MALTA')).toBe('WIZZ');
     expect(match('WIZZ AIR LTD')).toBe('WIZZ');
     expect(match('AZUL BRAZILIAN AIRLI')).toBe('AZUL');
     expect(match('ALBA STAR S.A.')).toBe('ALBASTAR');
@@ -177,5 +181,30 @@ describe('cruce por el número de vuelo, cuando el nombre de ARION no sirve', ()
     expect(esAviacionPrivada('AIR EAST', 'AEG471')).toBe(false);
     // «UFO» tiene que ir seguido de número, no vale cualquier cosa.
     expect(esAviacionPrivada('', 'UFOLANDIA')).toBe(false);
+  });
+});
+
+describe('Air Malta y Wizz Air Malta no se pisan', () => {
+  it('Air Malta a secas es Air Malta', () => {
+    expect(match('AIR MALTA')).toBe('AIR_MALTA');
+    expect(match('AIRMALTA')).toBe('AIR_MALTA');
+  });
+
+  it('KM Malta Airlines, que heredó la operación, entra por el número de vuelo', () => {
+    // ARION la llama por su nombre nuevo, que no se parece a "Air Malta".
+    // Por nombre no cruza, y es el segundo intento —el número de vuelo— el
+    // que la resuelve. Es la misma red que ya salva a FedEx ("TNT AIRWAYS").
+    expect(match('KM MALTA AIRLINES')).not.toBe('WIZZ');
+    expect(matchAirlineByFlightNumber('KM644', lista)?.code).toBe('AIR_MALTA');
+    expect(matchAirlineByFlightNumber('KM0644', lista)?.code).toBe('AIR_MALTA');
+  });
+
+  it('y el número de vuelo de Wizz no se va a Air Malta', () => {
+    expect(matchAirlineByFlightNumber('W46207', lista)?.code).toBe('WIZZ');
+  });
+
+  it('pero Wizz Air Malta sigue siendo Wizz, que es quien opera el vuelo', () => {
+    expect(match('WIZZ AIR MALTA')).toBe('WIZZ');
+    expect(match('WIZZ AIR MALTA LTD')).toBe('WIZZ');
   });
 });

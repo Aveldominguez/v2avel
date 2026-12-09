@@ -4,7 +4,7 @@ import { getCatalogSnapshot } from '@/lib/catalogStore';
 // Airline code is a free-form string so admins can register new airlines from the
 // catalog admin panel without code changes. Known built-in codes are listed in AIRLINES.
 export type AirlineCode = string;
-export type KnownAirlineCode = 'TAP' | 'WIZZ' | 'ITA' | 'AEGEAN' | 'PEGASUS' | 'TRANSAVIA' | 'SKYEXPRESS' | 'SKYUP' | 'FEDEX' | 'AIR_CANADA' | 'AIR_CANADA_CARGO' | 'ALBASTAR' | 'ICELANDAIR' | 'AZUL' | 'AMAZON' | 'A_JET' | 'NILE_AIR' | 'EUROWINGS' | 'CROATIA' | 'AIR_EST' | 'SIN_MARCA' | 'WESTJET' | 'DAN_AIR' | 'BBN' | 'CMA_CGM' | 'ATLAS' | 'ATLAS_FLORES';
+export type KnownAirlineCode = 'TAP' | 'WIZZ' | 'ITA' | 'AEGEAN' | 'PEGASUS' | 'TRANSAVIA' | 'SKYEXPRESS' | 'SKYUP' | 'FEDEX' | 'AIR_CANADA' | 'AIR_CANADA_CARGO' | 'AIR_MALTA' | 'ALBASTAR' | 'ICELANDAIR' | 'AZUL' | 'AMAZON' | 'A_JET' | 'NILE_AIR' | 'EUROWINGS' | 'CROATIA' | 'AIR_EST' | 'SIN_MARCA' | 'WESTJET' | 'DAN_AIR' | 'BBN' | 'CMA_CGM' | 'ATLAS' | 'ATLAS_FLORES';
 
 export interface TurnaroundTimes {
   manualCompleted?: boolean;             // Marcada como completada a mano desde el historial
@@ -211,6 +211,7 @@ export const AIRLINES: AirlineInfo[] = [
   { code: 'AEGEAN', name: 'Aegean Airlines', shortName: 'AEGEAN', color: 'hsl(200, 80%, 45%)' },
   { code: 'AIR_CANADA', name: 'Air Canada', shortName: 'AIR CANADA', color: 'hsl(0, 70%, 50%)' },
   { code: 'AIR_CANADA_CARGO', name: 'Air Canada Cargo', shortName: 'AC CARGO', color: 'hsl(0, 65%, 40%)' },
+  { code: 'AIR_MALTA', name: 'Air Malta', shortName: 'AIR MALTA', color: 'hsl(350, 85%, 33%)' },
   { code: 'ALBASTAR', name: 'AlbaStar', shortName: 'ALBASTAR', color: 'hsl(45, 80%, 50%)' },
   { code: 'AMAZON', name: 'Amazon Air', shortName: 'AMAZON', color: 'hsl(35, 100%, 50%)' },
   { code: 'AZUL', name: 'Azul', shortName: 'AZUL', color: 'hsl(220, 90%, 55%)' },
@@ -844,6 +845,12 @@ export const AIRLINE_PREFIXES: Record<string, string> = {
   ICELANDAIR: 'FI',
   AZUL: 'AD',
   EUROWINGS: 'EW',
+  /*
+   * Air Malta vuela con KM, el mismo código que hereda KM Malta
+   * Airlines, que es quien opera desde que Air Malta cerró en marzo de
+   * 2024. En plataforma se la sigue llamando Air Malta.
+   */
+  AIR_MALTA: 'KM',
   CROATIA: 'OU',
   AIR_EST: 'AEG',
   SIN_MARCA: 'SM',

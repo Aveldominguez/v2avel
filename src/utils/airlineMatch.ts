@@ -95,13 +95,32 @@ export function matchAirlineByArionName<T extends AirlineLike>(
   //    o dos letras, cualquier compañía lo contiene y resolvería una al azar.
   if (arion.length < MIN_PARCIAL) return null;
 
+  //    Y una trampa real: "WIZZ AIR MALTA" contiene a la vez "WIZZ AIR" y
+  //    "AIR MALTA", que son DOS compañías del catálogo, y por longitud ganaba
+  //    Air Malta. Wizz Air Malta es la filial maltesa de Wizz y opera buena
+  //    parte de sus vuelos en Madrid, así que eso le robaba a Wizz esos vuelos
+  //    y le ponía las bodegas y la mercancía de otra compañía.
+  //
+  //    Lo que los distingue es DÓNDE empieza la coincidencia: ARION escribe
+  //    primero el nombre del operador y le añade detrás el país o la forma
+  //    jurídica ("WIZZ AIR malta", "ALBA STAR s.a.", "AZUL brazilian airli").
+  //    Así que una coincidencia pegada al principio manda sobre una que
+  //    aparece por el medio, y sólo entre las que empiezan igual decide la
+  //    longitud.
+  const pegadaAlPrincipio = (clave: string): boolean =>
+    arion.startsWith(clave) || clave.startsWith(arion);
+
   const parciales = candidatos
     .flatMap((c) => {
       const claves = [c.name, c.short, c.code].filter((k) => k.length >= MIN_PARCIAL);
-      const hit = claves.find((k) => arion.includes(k) || k.includes(arion));
-      return hit ? [{ a: c.a, peso: hit.length }] : [];
+      const dentro = claves.filter((k) => arion.includes(k) || k.includes(arion));
+      if (!dentro.length) return [];
+      const ancladas = dentro.filter(pegadaAlPrincipio);
+      const elegida = (ancladas.length ? ancladas : dentro)
+        .reduce((mejor, k) => (k.length > mejor.length ? k : mejor));
+      return [{ a: c.a, peso: elegida.length, anclada: ancladas.length > 0 }];
     })
-    .sort((x, y) => y.peso - x.peso);
+    .sort((x, y) => Number(y.anclada) - Number(x.anclada) || y.peso - x.peso);
 
   if (parciales[0]) return parciales[0].a;
 
