@@ -11,7 +11,7 @@ vi.mock('@/lib/pulsoAparte', () => ({
   leerPulsoAparte: () => Promise.resolve(pulsoDelOtroHilo),
 }));
 
-import { revisarLatidoAnterior } from '@/lib/latido';
+import { latir, revisarLatidoAnterior } from '@/lib/latido';
 
 const CLAVE = 'v2avel.latido';
 const ponLatido = (l: Record<string, unknown>) => localStorage.setItem(CLAVE, JSON.stringify(l));
@@ -69,6 +69,41 @@ describe('el latido', () => {
     revisarLatidoAnterior();
     await esperar();
     expect(bloqueos()[1]).toContain('mató la pestaña entera');
+  });
+
+  it('en el primer arranque de todos no inventa nada', async () => {
+    revisarLatidoAnterior();
+    await esperar();
+    expect(bloqueos()).toHaveLength(0);
+  });
+
+  it('con el pulso guardado corrupto no revienta', () => {
+    localStorage.setItem(CLAVE, 'esto no es json');
+    expect(() => revisarLatidoAnterior()).not.toThrow();
+  });
+
+  it('late mientras la app vive', () => {
+    vi.useFakeTimers();
+    try {
+      const parar = latir();
+      const primero = JSON.parse(localStorage.getItem(CLAVE)!);
+      vi.advanceTimersByTime(15_000);
+      const despues = JSON.parse(localStorage.getItem(CLAVE)!);
+      expect(despues.t).toBeGreaterThan(primero.t);
+      parar();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('al esconderse la app deja de contar como «en pantalla»', () => {
+    const parar = latir();
+    expect(JSON.parse(localStorage.getItem(CLAVE)!).visible).toBe(true);
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(JSON.parse(localStorage.getItem(CLAVE)!).visible).toBe(false);
+    parar();
+    vi.restoreAllMocks();
   });
 
   it('no inventa veredicto si no hay pulso del otro hilo', async () => {
