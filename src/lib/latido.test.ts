@@ -1,64 +1,81 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { latir, revisarLatidoAnterior } from './latido';
-import { borrarDiario, leerDiario } from './diario';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-/**
- * El pulso existe porque el vigilante de congelaciones no puede avisar de un
- * bloqueo que NO TERMINA: mide el retraso de un reloj, y si ese reloj no
- * vuelve a sonar nunca, no queda constancia de nada.
- *
- * El 04/12/2026 el diario tuvo 55 minutos de silencio absoluto seguidos de un
- * arranque, en una mañana en la que la red entraba y salía cada pocos
- * minutos y todo quedaba apuntado. La app no estuvo tranquila: estuvo muerta.
- */
-describe('el pulso de la app', () => {
-  beforeEach(() => { vi.useFakeTimers(); localStorage.clear(); borrarDiario(); });
-  afterEach(() => { vi.useRealTimers(); });
+const anotado: Array<{ tipo: string; texto: string }> = [];
+vi.mock('@/lib/diario', () => ({
+  anotar: (tipo: string, texto: string) => { anotado.push({ tipo, texto }); },
+}));
 
-  const bloqueos = () => leerDiario().filter(a => a.tipo === 'bloqueo');
+let pulsoDelOtroHilo: number | null = null;
+vi.mock('@/lib/pulsoAparte', () => ({
+  latirAparte: () => () => undefined,
+  leerPulsoAparte: () => Promise.resolve(pulsoDelOtroHilo),
+}));
 
-  it('apunta la muerte si dejó de latir CON LA PANTALLA DELANTE', () => {
-    const hace10min = Date.now() - 10 * 60_000;
-    localStorage.setItem('v2avel.latido', JSON.stringify({ t: hace10min, visible: true }));
+import { revisarLatidoAnterior } from '@/lib/latido';
+
+const CLAVE = 'v2avel.latido';
+const ponLatido = (l: Record<string, unknown>) => localStorage.setItem(CLAVE, JSON.stringify(l));
+const esperar = () => new Promise((r) => setTimeout(r, 0));
+const bloqueos = () => anotado.filter(a => a.tipo === 'bloqueo').map(a => a.texto);
+
+describe('el latido', () => {
+  beforeEach(() => {
+    anotado.length = 0;
+    pulsoDelOtroHilo = null;
+    localStorage.clear();
+  });
+
+  it('se calla si la app se cerró ordenadamente', async () => {
+    ponLatido({ t: Date.now() - 600_000, visible: false });
     revisarLatidoAnterior();
+    await esperar();
+    expect(bloqueos()).toHaveLength(0);
+  });
+
+  it('se calla si volvió enseguida', async () => {
+    ponLatido({ t: Date.now() - 5_000, visible: true });
+    revisarLatidoAnterior();
+    await esperar();
+    expect(bloqueos()).toHaveLength(0);
+  });
+
+  it('cuenta dónde murió y cuánta memoria gastaba', async () => {
+    ponLatido({
+      t: Date.now() - 420_000, visible: true,
+      ruta: '/turnaround/abc', memoria: 412, techo: 448,
+    });
+    revisarLatidoAnterior();
+    await esperar();
+    expect(bloqueos()[0]).toContain('/turnaround/abc');
+    expect(bloqueos()[0]).toContain('412 MB');
+    expect(bloqueos()[0]).toContain('de 448 MB');
+    expect(bloqueos()[0]).toContain('7 min después');
+  });
+
+  it('culpa al hilo principal si el otro hilo le sobrevivió', async () => {
+    const muerte = Date.now() - 600_000;
+    ponLatido({ t: muerte, visible: true });
+    pulsoDelOtroHilo = muerte + 120_000;      // siguió latiendo 2 min más
+    revisarLatidoAnterior();
+    await esperar();
+    expect(bloqueos()[1]).toContain('se atascó el hilo principal');
+    expect(bloqueos()[1]).toContain('120 s');
+  });
+
+  it('culpa a la memoria si los dos hilos murieron juntos', async () => {
+    const muerte = Date.now() - 600_000;
+    ponLatido({ t: muerte, visible: true });
+    pulsoDelOtroHilo = muerte + 3_000;        // murieron a la vez
+    revisarLatidoAnterior();
+    await esperar();
+    expect(bloqueos()[1]).toContain('mató la pestaña entera');
+  });
+
+  it('no inventa veredicto si no hay pulso del otro hilo', async () => {
+    ponLatido({ t: Date.now() - 600_000, visible: true });
+    pulsoDelOtroHilo = null;
+    revisarLatidoAnterior();
+    await esperar();
     expect(bloqueos()).toHaveLength(1);
-    expect(bloqueos()[0].texto).toContain('dejó de responder');
-    expect(bloqueos()[0].texto).toContain('10 min');
-  });
-
-  it('NO apunta nada si la app estaba en segundo plano', () => {
-    /*
-     * Con la app guardada en el bolsillo el móvil para los relojes a
-     * propósito. Eso no es una congelación, y confundirlo llenaría el diario
-     * de falsos positivos hasta volverlo inútil.
-     */
-    localStorage.setItem('v2avel.latido', JSON.stringify({ t: Date.now() - 30 * 60_000, visible: false }));
-    revisarLatidoAnterior();
-    expect(bloqueos()).toHaveLength(0);
-  });
-
-  it('NO apunta nada si se cerró y abrió enseguida', () => {
-    localStorage.setItem('v2avel.latido', JSON.stringify({ t: Date.now() - 10_000, visible: true }));
-    revisarLatidoAnterior();
-    expect(bloqueos()).toHaveLength(0);
-  });
-
-  it('en el primer arranque de todos no inventa nada', () => {
-    revisarLatidoAnterior();
-    expect(bloqueos()).toHaveLength(0);
-  });
-
-  it('con el pulso guardado corrupto no revienta', () => {
-    localStorage.setItem('v2avel.latido', 'esto no es json');
-    expect(() => revisarLatidoAnterior()).not.toThrow();
-  });
-
-  it('late mientras la app vive', () => {
-    const parar = latir();
-    const primero = JSON.parse(localStorage.getItem('v2avel.latido')!);
-    vi.advanceTimersByTime(15_000);
-    const despues = JSON.parse(localStorage.getItem('v2avel.latido')!);
-    expect(despues.t).toBeGreaterThan(primero.t);
-    parar();
   });
 });

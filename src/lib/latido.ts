@@ -1,4 +1,5 @@
 import { anotar } from '@/lib/diario';
+import { latirAparte, leerPulsoAparte } from '@/lib/pulsoAparte';
 
 /**
  * El pulso de la app.
@@ -34,7 +35,34 @@ const MUERTE_MINIMA_MS = 45_000;
 interface Latido {
   t: number;
   visible: boolean;
+  /** Dónde estaba el agente. Para saber si siempre muere en el mismo sitio. */
+  ruta?: string;
+  /** Memoria usada en MB, y el techo del navegador. Sólo en Android. */
+  memoria?: number;
+  techo?: number;
 }
+
+/**
+ * Cuánta memoria lleva gastada la pestaña, en MB, cuando el navegador lo
+ * cuenta (Chrome y Android sí; iOS no lo publica). Si al morir va pegada al
+ * techo, el bloqueo es consumo y no un bucle.
+ */
+const memoriaAhora = (): Pick<Latido, 'memoria' | 'techo'> => {
+  const m = (performance as unknown as {
+    memory?: { usedJSHeapSize?: number; jsHeapSizeLimit?: number };
+  }).memory;
+  if (!m?.usedJSHeapSize) return {};
+  const mb = (n?: number) => (typeof n === 'number' ? Math.round(n / 1048576) : undefined);
+  return { memoria: mb(m.usedJSHeapSize), techo: mb(m.jsHeapSizeLimit) };
+};
+
+/**
+ * El pulso del hilo aparte del día anterior hay que leerlo ANTES de arrancar
+ * el de hoy, porque el worker nuevo escribe en la misma llave en cuanto nace
+ * y borraría la prueba. Esto hace esperar al arranque del worker hasta que la
+ * lectura ha terminado.
+ */
+let lecturaHecha: Promise<unknown> = Promise.resolve();
 
 const leer = (): Latido | null => {
   try {
@@ -64,10 +92,43 @@ export function revisarLatidoAnterior(): void {
     hour: '2-digit', minute: '2-digit', second: '2-digit',
   });
   const minutos = Math.round(parado / 60_000);
+  const donde = ultimo.ruta ? ` en ${ultimo.ruta}` : '';
+  const gasto = ultimo.memoria
+    ? `, con ${ultimo.memoria} MB de memoria gastados${ultimo.techo ? ` de ${ultimo.techo} MB` : ''}`
+    : '';
   anotar(
     'bloqueo',
-    `la app dejó de responder a las ${hora} CON LA PANTALLA DELANTE, y no volvió hasta ${minutos} min después`,
+    `la app dejó de responder a las ${hora}${donde} CON LA PANTALLA DELANTE${gasto}, y no volvió hasta ${minutos} min después`,
   );
+
+  // Y ahora el veredicto, que hay que ir a buscar al otro hilo.
+  lecturaHecha = veredicto(ultimo.t);
+}
+
+/**
+ * Compara los dos pulsos y dice de qué murió.
+ *
+ * Si el hilo aparte siguió latiendo después de que el principal se callara,
+ * la página estaba viva y era el hilo principal el que no podía con ella:
+ * fallo nuestro, hay que buscar qué lo atasca. Si los dos se callaron a la
+ * vez, el proceso entero murió: es el móvil matando la pestaña, y la cura es
+ * gastar menos.
+ */
+async function veredicto(muerteDelPrincipal: number): Promise<void> {
+  const aparte = await leerPulsoAparte();
+  if (aparte === null) return;                       // sin dato, mejor callarse
+  const sobrevivio = aparte - muerteDelPrincipal;
+  if (sobrevivio > 20_000) {
+    anotar(
+      'bloqueo',
+      `el otro hilo siguió vivo ${Math.round(sobrevivio / 1000)} s más: la página NO murió, se atascó el hilo principal`,
+    );
+  } else if (sobrevivio > -20_000) {
+    anotar(
+      'bloqueo',
+      'los dos hilos murieron a la vez: el móvil mató la pestaña entera (memoria), no fue un atasco',
+    );
+  }
 }
 
 /** Empieza a latir. Devuelve la función para parar. */
@@ -77,7 +138,11 @@ export function latir(): () => void {
   const pulso = () => {
     try {
       const visible = typeof document === 'undefined' || document.visibilityState === 'visible';
-      localStorage.setItem(CLAVE, JSON.stringify({ t: Date.now(), visible } satisfies Latido));
+      const ruta = typeof location === 'undefined' ? undefined : location.pathname;
+      localStorage.setItem(
+        CLAVE,
+        JSON.stringify({ t: Date.now(), visible, ruta, ...memoriaAhora() } satisfies Latido),
+      );
     } catch {
       /* Sin almacenamiento no hay pulso, y no pasa nada. */
     }
@@ -85,6 +150,8 @@ export function latir(): () => void {
 
   pulso();
   const reloj = setInterval(pulso, CADA_MS);
+  let pararAparte = () => undefined as void;
+  void lecturaHecha.then(() => { pararAparte = latirAparte(); });
   // Al salir ordenadamente se marca como NO visible, para no confundir un
   // cierre normal con una muerte.
   const alIrse = () => {
@@ -93,9 +160,17 @@ export function latir(): () => void {
     } catch { /* ignore */ }
   };
   window.addEventListener('pagehide', alIrse);
+  // Y lo mismo al bloquear la pantalla o irse a otra app: el móvil congela
+  // los relojes de golpe, así que si esperásemos al siguiente latido (5 s) el
+  // último podría quedar marcado como «en pantalla» y contaríamos una
+  // congelación que nunca existió. Se marca en el acto.
+  const alEsconderse = () => { if (document.visibilityState === 'hidden') alIrse(); };
+  document.addEventListener('visibilitychange', alEsconderse);
 
   return () => {
     clearInterval(reloj);
+    pararAparte();
     window.removeEventListener('pagehide', alIrse);
+    document.removeEventListener('visibilitychange', alEsconderse);
   };
 }

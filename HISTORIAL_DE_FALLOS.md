@@ -250,3 +250,74 @@ El reintento exigía que el vigilante de conexión dijera que había servidor, o
 sea que la recuperación dependía de que acertara otro mecanismo.
 **Protege ahora:** se intenta igual; la petición es la prueba. Sólo se salta
 si el móvil no tiene red.
+
+---
+
+## El bloqueo de pantalla: dónde vamos (09/12/2026)
+
+Esto **sigue abierto**, pero ya no se está adivinando. Lo que se sabe, en
+orden, y cómo se ha ido descartando:
+
+### Lo que NO es
+- **No es Radix** (los diálogos y menús que apagan la página). El
+  desbloqueador vigila las tres formas de apagarla —`pointer-events:none`,
+  `data-scroll-locked` e `inert`/`aria-hidden` en la raíz— y en los tres
+  bloqueos del 06 y 07/12 **no detectó ninguna**.
+- **No es un atasco que se recupera.** El vigilante que mide relojes
+  retrasados tampoco dijo nada: no hubo un atasco que terminara solo.
+- **No son fotos acumuladas en memoria.** No hay base64 guardándose y todos
+  los `createObjectURL` se liberan.
+
+### Lo que sí se sabe
+El latido de `src/lib/latido.ts` cazó tres muertes con hora exacta:
+
+| día | se paró | volvió |
+|---|---|---|
+| 06/12 | 19:12:35 | al reabrir, 3 min |
+| 07/12 | 19:11:20 | al reabrir, 9 min |
+| 07/12 | 20:09:53 | al reabrir, 7 min |
+
+Las tres **con la pantalla delante**, y las tres terminaron en un arranque:
+la app no se recuperó sola, hubo que cerrarla.
+
+### El punto ciego que quedaba, y cómo se ha tapado
+Un solo latido no distingue dos causas que se ven idénticas y se curan al
+revés:
+
+- **(a) El hilo principal se atasca.** La página vive, pero no puede
+  responder, ni repintar, ni latir. Fallo nuestro: hay que encontrar el bucle.
+- **(b) El móvil mata la pestaña por memoria.** Deja la última imagen
+  congelada en pantalla y dentro ya no hay nadie. No hay bucle que buscar:
+  hay que gastar menos.
+
+**Protege ahora:** `src/lib/pulsoAparte.ts` late en un `Worker`, que es otro
+hilo, y escribe en IndexedDB. Un bucle en el hilo principal **no lo para**;
+una muerte del proceso **sí**. Al arrancar se comparan los dos y el diario
+escribe el veredicto en una línea:
+
+- «el otro hilo siguió vivo N s más: la página NO murió, se atascó el hilo
+  principal» → es (a).
+- «los dos hilos murieron a la vez: el móvil mató la pestaña entera
+  (memoria)» → es (b).
+
+Probado de verdad, no sobre el papel: atascando el hilo principal 12 s en el
+navegador, el latido normal se calló y el del otro hilo le sobrevivió 10 s.
+
+El latido apunta además **la ruta** donde murió y **la memoria gastada** con
+su techo (`412 MB de 448 MB`), que en Android lo publica el navegador y en
+iOS no. Si al morir va pegada al techo, es (b) y está dicho sin más pruebas.
+
+### Un falso positivo cerrado de paso
+Al bloquear la pantalla del móvil el sistema congela los relojes de golpe, y
+el último latido podía quedar marcado como «en pantalla» sin que hubiera
+pasado nada. Ahora se marca como escondido **en el acto**, al cambiar la
+visibilidad, en vez de esperar al siguiente latido.
+
+### El diario que no decía nada
+El 06/12 a las 13:07:01 salieron **nueve líneas idénticas** en el mismo
+segundo: «no se pudo comprobar el acceso: **[object Object]**». Los errores de
+Supabase no son `Error`: son objetos planos con `message`, `code` y
+`details`, y al pasarlos por `String(e)` el diario se llenaba de líneas
+inútiles justo en el momento que importaba.
+**Protege ahora:** `src/lib/decirElFallo.ts` saca el mensaje, el código y el
+detalle de cualquier cosa que le echen, y nunca devuelve `[object Object]`.
