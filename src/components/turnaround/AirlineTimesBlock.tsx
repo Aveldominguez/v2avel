@@ -529,7 +529,12 @@ export const AirlineTimesBlock: React.FC<AirlineTimesBlockProps> = ({
     onChange({ ...times, cargoDoorsClosed: hhmm });
   }, [onChange, times]);
 
-  const durationMinutes = getTurnaroundDuration(airline, aircraftModel);
+  // Con los dos vuelos delante, porque hay rotaciones con tiempo propio
+  // (PC1101/PC1102 llevan 55 min donde el A320 lleva 50).
+  const durationMinutes = getTurnaroundDuration(airline, aircraftModel, [
+    flightNumber,
+    times.departureFlightNumber,
+  ]);
   const cleaningMins = getCleaningMinutes(airline, aircraftModel);
 
   const showPushBack = !isRemote || times.pushBack;

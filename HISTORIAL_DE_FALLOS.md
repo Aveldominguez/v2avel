@@ -440,3 +440,14 @@ cuando sólo se tienen los calzos de llegada, y esa salida es la que decide
 que nadie ha confirmado: el caso por vuelo de Pegasus PC1101/PC1102 (55 min),
 Atlas (en la hoja sin tiempo), «CMA MGT = 02:00 HRS», y las doce aerolíneas
 que no salen en la hoja.
+
+### Lo que la hoja no cubría, resuelto por el supervisor (12/12/2026)
+- **PC1101 / PC1102 → 55 min**, la rotación entera. La app sólo sabía de
+  modelos; ahora hay tiempos **por rotación**, que mandan sobre el del modelo
+  y se reconocen mirando el vuelo de llegada o el de salida, indistintamente.
+  Aguanta cómo escribe ARION los números (`PC01101`, `PC 1101`).
+- **Atlas y CMA CGM: dos horas** en todos sus modelos. Atlas tenía 90 en el
+  B767F y en el genérico; CMA CGM tenía 90.
+- Las doce aerolíneas sin hoja se sacarán **midiendo ARION**: calzos de salida
+  menos calzos de llegada sobre las escalas ya guardadas.
+- Las reglas de códigos de retraso **las lleva el coordinador**, fuera de la app.

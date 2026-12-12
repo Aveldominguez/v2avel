@@ -91,20 +91,25 @@ export const AIRCRAFT_MODELS: Record<string, AircraftModelConfig[]> = {
    * que FedEx.
    */
   ATLAS: [
+    // Carguero: dos horas, lo dijo el supervisor el 12/12/2026. La hoja de la
+    // oficina lo nombra («B744/747») pero no le pone tiempo.
     { model: 'B744F', label: 'B747-400F', turnaroundMinutes: 120 },
-    { model: 'B767F', label: 'B767F', turnaroundMinutes: 90 },
-    { model: 'OTHER', label: 'Genérico', turnaroundMinutes: 90 },
+    { model: 'B767F', label: 'B767F', turnaroundMinutes: 120 },
+    { model: 'OTHER', label: 'Genérico', turnaroundMinutes: 120 },
   ],
   ATLAS_FLORES: [
+    // Carguero: dos horas, lo dijo el supervisor el 12/12/2026. La hoja de la
+    // oficina lo nombra («B744/747») pero no le pone tiempo.
     { model: 'B744F', label: 'B747-400F', turnaroundMinutes: 120 },
-    { model: 'B767F', label: 'B767F', turnaroundMinutes: 90 },
-    { model: 'OTHER', label: 'Genérico', turnaroundMinutes: 90 },
+    { model: 'B767F', label: 'B767F', turnaroundMinutes: 120 },
+    { model: 'OTHER', label: 'Genérico', turnaroundMinutes: 120 },
   ],
   BBN: [
     { model: 'OTHER', label: 'Genérico', turnaroundMinutes: 60 },
   ],
   CMA_CGM: [
-    { model: 'OTHER', label: 'Genérico', turnaroundMinutes: 90 },
+    // «CMA MGT = 02:00 HRS», a mano al pie de la hoja de la oficina.
+    { model: 'OTHER', label: 'Genérico', turnaroundMinutes: 120 },
   ],
   NILE_AIR: [
     { model: 'A320', label: 'A320', turnaroundMinutes: 40 },
@@ -245,7 +250,48 @@ export const getAllAircraftModels = (): AircraftModelConfig[] => {
   return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
 };
 
-export const getTurnaroundDuration = (airline: AirlineCode, model: string): number => {
+/**
+ * Rotaciones que llevan su propio tiempo, distinto al de su modelo.
+ *
+ * En la hoja de la oficina está escrito a mano: «PC1101 / PC1102 → 55 MIN»,
+ * cuando el A320 de Pegasus son 50. El tiempo va por la ROTACIÓN ENTERA, así
+ * que vale igual que se mire el vuelo de llegada o el de salida.
+ *
+ * Importa porque el tiempo de escala fija la salida estimada cuando sólo hay
+ * calzos de llegada, y con ella cuándo salta el aviso de puerta de carga.
+ */
+export const ROTACIONES_CON_TIEMPO_PROPIO: Array<{ vuelos: string[]; minutos: number }> = [
+  { vuelos: ['PC1101', 'PC1102'], minutos: 55 },
+];
+
+/**
+ * Un número de vuelo comparable: sin espacios ni guiones, en mayúsculas y sin
+ * los ceros que ARION mete a veces entre la compañía y el número (PC01101 y
+ * PC1101 son el mismo vuelo).
+ */
+export const normalizarVuelo = (v: string | null | undefined): string => {
+  const limpio = (v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return limpio.replace(/^([A-Z0-9]*?[A-Z])0+(\d)/, '$1$2');
+};
+
+/** Los minutos propios de la rotación, si los tiene. */
+export const tiempoDeLaRotacion = (vuelos: Array<string | null | undefined>): number | null => {
+  const puestos = vuelos.map(normalizarVuelo).filter(Boolean);
+  if (!puestos.length) return null;
+  const r = ROTACIONES_CON_TIEMPO_PROPIO.find((x) =>
+    x.vuelos.some((v) => puestos.includes(normalizarVuelo(v))),
+  );
+  return r ? r.minutos : null;
+};
+
+export const getTurnaroundDuration = (
+  airline: AirlineCode,
+  model: string,
+  /** Llegada y salida. Si la rotación tiene tiempo propio, manda sobre el modelo. */
+  vuelos: Array<string | null | undefined> = [],
+): number => {
+  const propio = tiempoDeLaRotacion(vuelos);
+  if (propio !== null) return propio;
   const models = applyModelOverlay(airline);
   const found = models.find(m => m.model === model);
   return found?.turnaroundMinutes ?? models[0]?.turnaroundMinutes ?? 40;
