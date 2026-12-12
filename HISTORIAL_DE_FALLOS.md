@@ -415,3 +415,28 @@ llaves del A321 y las del granel **no comparten ni una**.
 El tiempo de escala se ha dejado **igual que el del A321 normal** a propósito:
 nadie ha dicho cuánto debe ser, y es la cuenta atrás que ve el agente en
 plataforma. No se inventa.
+
+---
+
+## Cuatro tiempos de escala mal (12/12/2026)
+
+Contrastada la hoja **TURNAROUND TIMES** de la oficina —foto del 12/12/2026,
+con las cifras corregidas a bolígrafo— contra lo que tenía la app:
+
+| | hoja | app | |
+|---|---|---|---|
+| Pegasus A320 | 50 | 45 | ✗ |
+| Pegasus A321 | 60 | 65 | ✗ |
+| Pegasus B737 | 50 | 45 | ✗ |
+| Wizz B738 | 45 | 40 | ✗ |
+
+No es cosmético. El tiempo de escala es lo que calcula la salida estimada
+cuando sólo se tienen los calzos de llegada, y esa salida es la que decide
+**cuándo salta el aviso de puerta de carga**. Cinco minutos lo mueven.
+
+**Protege ahora:** la hoja entera está escrita como test
+(`src/data/tiemposDeEscala.test.ts`), 27 comprobaciones. Y lo que la hoja
+**no** dice queda escrito ahí mismo como tal, para no dar por respaldado lo
+que nadie ha confirmado: el caso por vuelo de Pegasus PC1101/PC1102 (55 min),
+Atlas (en la hoja sin tiempo), «CMA MGT = 02:00 HRS», y las doce aerolíneas
+que no salen en la hoja.

@@ -1430,7 +1430,7 @@ export const AEGEAN_A321_GRANEL_COMPARTMENTS: CompartmentDefinition[] = [
   {
     id: 'aegean-321g-comp1', airline: 'AEGEAN', compartmentName: 'COMPARTIMIENTO 1',
     holds: [
-      { id: createHoldId('AEGEAN', '321g-11'), label: 'Bodega 11' },
+      { id: createHoldId('AEGEAN', '321g-11'), label: 'Bodega 11 🚪' },
       { id: createHoldId('AEGEAN', '321g-12'), label: 'Bodega 12' },
     ],
   },
@@ -1453,7 +1453,7 @@ export const AEGEAN_A321_GRANEL_COMPARTMENTS: CompartmentDefinition[] = [
   {
     id: 'aegean-321g-comp4', airline: 'AEGEAN', compartmentName: 'COMPARTIMIENTO 4',
     holds: [
-      { id: createHoldId('AEGEAN', '321g-41'), label: 'Bodega 41' },
+      { id: createHoldId('AEGEAN', '321g-41'), label: 'Bodega 41 🚪' },
       { id: createHoldId('AEGEAN', '321g-42'), label: 'Bodega 42' },
     ],
   },

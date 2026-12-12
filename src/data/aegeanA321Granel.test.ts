@@ -27,10 +27,10 @@ describe('Aegean A321 Granel', () => {
       'COMPARTIMIENTO 4', 'COMPARTIMIENTO 5',
     ]);
     expect(comps.map((c) => c.holds.map(etiqueta))).toEqual([
-      ['Bodega 11', 'Bodega 12'],
+      ['Bodega 11 🚪', 'Bodega 12'],
       ['Bodega 21', 'Bodega 22', 'Bodega 23'],
       ['Bodega 31', 'Bodega 32', 'Bodega 33'],
-      ['Bodega 41', 'Bodega 42'],
+      ['Bodega 41 🚪', 'Bodega 42'],
       ['Bodega 51 (bulk)'],
     ]);
   });

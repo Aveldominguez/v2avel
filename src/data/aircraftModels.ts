@@ -63,7 +63,8 @@ export const AIRCRAFT_MODELS: Record<string, AircraftModelConfig[]> = {
     { model: 'A320', label: 'A320', turnaroundMinutes: 40 },
     { model: 'A321', label: 'A321', turnaroundMinutes: 45 },
     { model: 'A321_XLR', label: 'A321 XLR', turnaroundMinutes: 45 },
-    { model: 'B737', label: 'B737', turnaroundMinutes: 40 },
+    // La hoja lo llama B738 y le pone 45, corregido a bolígrafo.
+    { model: 'B737', label: 'B737', turnaroundMinutes: 45 },
   ],
   DAN_AIR: [
     { model: 'A320', label: 'A320', turnaroundMinutes: 40 },
@@ -124,9 +125,13 @@ export const AIRCRAFT_MODELS: Record<string, AircraftModelConfig[]> = {
     { model: 'B734', label: 'B734', turnaroundMinutes: 75 },
   ],
   PEGASUS: [
-    { model: 'A320', label: 'A320', turnaroundMinutes: 45 },
-    { model: 'A321', label: 'A321', turnaroundMinutes: 65 },
-    { model: 'B737', label: 'B737', turnaroundMinutes: 45 },
+    // Hoja TURNAROUND TIMES de la oficina (foto del 12/12/2026), con las
+    // cifras corregidas a bolígrafo: A320 50, A321 60, B737 50. La app tenía
+    // 45, 65 y 45, y esto no es cosmético: el tiempo de escala es lo que fija
+    // la salida estimada y con ella CUÁNDO SALTA EL AVISO DE PUERTA DE CARGA.
+    { model: 'A320', label: 'A320', turnaroundMinutes: 50 },
+    { model: 'A321', label: 'A321', turnaroundMinutes: 60 },
+    { model: 'B737', label: 'B737', turnaroundMinutes: 50 },
   ],
   SKYEXPRESS: [
     { model: 'A320', label: 'A320', turnaroundMinutes: 40 },
