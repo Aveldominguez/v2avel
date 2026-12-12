@@ -5,6 +5,7 @@ import CodigoAeropuerto from '@/components/turnaround/CodigoAeropuerto';
 import { TurnaroundTimes, TimeValidationError, AirlineCode, getTimeFieldsForAirline, getPushBackField, usesSplitLayout, getArrivalFields, getDepartureFields, TimeFieldConfig, getAirlinePrefix, getCargoMailDestination } from '@/types/turnaround';
 import { getTurnaroundDuration, getCleaningMinutes } from '@/data/aircraftModels';
 import { TimeInput } from './TimeInput';
+import { escalaDemasiadoCorta } from '@/utils/escalaImposible';
 import { CountInput } from './CountInput';
 import { BooleanInput } from './BooleanInput';
 import { CountdownTimer } from './CountdownTimer';
@@ -56,6 +57,8 @@ const FieldRenderer: React.FC<{
   getError: (field: string) => string | undefined;
   disabled: boolean;
   airline: AirlineCode;
+  /** Tiempo de escala de este avión, para avisar de calzos imposibles. */
+  turnaroundMinutes?: number;
   // Dock state
   flightDate?: Date;
   visibleLirCount: number; setVisibleLirCount: (v: number) => void;
@@ -69,7 +72,7 @@ const FieldRenderer: React.FC<{
   showRistra2: boolean; setShowRistra2: (v: boolean) => void;
   showRistra3: boolean; setShowRistra3: (v: boolean) => void;
   showRistra4: boolean; setShowRistra4: (v: boolean) => void;
-}> = ({ field, times, updateTime, onChange, getError, disabled, airline, flightDate, visibleLirCount, setVisibleLirCount, showDock2, setShowDock2, showDock3, setShowDock3, showDock4, setShowDock4, busKeys, visibleBusCount, setVisibleBusCount, showRistra2, setShowRistra2, showRistra3, setShowRistra3, showRistra4, setShowRistra4 }) => {
+}> = ({ field, times, updateTime, onChange, getError, disabled, airline, turnaroundMinutes, flightDate, visibleLirCount, setVisibleLirCount, showDock2, setShowDock2, showDock3, setShowDock3, showDock4, setShowDock4, busKeys, visibleBusCount, setVisibleBusCount, showRistra2, setShowRistra2, showRistra3, setShowRistra3, showRistra4, setShowRistra4 }) => {
   if (field.type === 'text') {
     return (
       <div key={field.key} className="flex flex-col gap-2">
@@ -343,6 +346,40 @@ const FieldRenderer: React.FC<{
           />
         ))}
       </React.Fragment>
+    );
+  }
+
+  /*
+   * Calzos de salida, con el aviso de escala imposible debajo.
+   *
+   * En el histórico hay una escala de Wizz de 10 minutos y otra de 13. No
+   * ocurrieron: son horas mal tecleadas, y esa hora es la que se manda a la
+   * compañía. El aviso va PEGADO al dato que lo provoca, no arriba, y NO
+   * bloquea nada: el agente está en plataforma y puede tener una razón que la
+   * app no conoce. Sólo pregunta.
+   */
+  if (field.key === 'chocksOff') {
+    const aviso = escalaDemasiadoCorta(
+      times.chocksOnArrival as string | null,
+      times.chocksOff as string | null,
+      turnaroundMinutes,
+    );
+    return (
+      <div key={field.key} className="flex flex-col gap-1.5">
+        <TimeInput
+          label={field.label}
+          value={times.chocksOff as string | null}
+          onChange={(v) => updateTime('chocksOff', v)}
+          error={getError('chocksOff')}
+          disabled={disabled}
+          clockColor={field.clockColor || 'default'}
+        />
+        {aviso && (
+          <div className="rounded-md p-2 text-xs font-semibold border border-amber-500 bg-amber-500/10 text-amber-600">
+            {aviso}
+          </div>
+        )}
+      </div>
     );
   }
 
@@ -643,6 +680,7 @@ export const AirlineTimesBlock: React.FC<AirlineTimesBlockProps> = ({
 
   const sharedFieldProps = {
     times, updateTime, onChange, getError, disabled, airline,
+    turnaroundMinutes: durationMinutes,
     flightDate,
     visibleLirCount, setVisibleLirCount,
     showDock2, setShowDock2, showDock3, setShowDock3, showDock4, setShowDock4,

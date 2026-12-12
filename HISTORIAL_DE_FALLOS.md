@@ -451,3 +451,42 @@ que no salen en la hoja.
 - Las doce aerolíneas sin hoja se sacarán **midiendo ARION**: calzos de salida
   menos calzos de llegada sobre las escalas ya guardadas.
 - Las reglas de códigos de retraso **las lleva el coordinador**, fuera de la app.
+
+---
+
+## Escalas que no pudieron pasar (12/12/2026)
+
+En el histórico hay una escala de **Wizz A321 de 10 minutos** y una de **A320
+de 13**, sobre 423 y 60 escalas. No ocurrieron: son calzos de salida mal
+tecleados, o calzos puestos a un remolcado. La app los aceptó sin decir nada,
+y **esa hora de salida es dato operativo que va a la compañía**.
+
+**Protege ahora:** un aviso en línea debajo de los calzos de salida, pegado al
+dato que lo provoca. No bloquea y no corrige: el agente está en plataforma y
+puede tener una razón que la app no conoce. Sólo pregunta.
+
+El umbral **está calibrado contra las escalas reales, no puesto a ojo**: la
+mitad del tiempo de escala de ese avión, y como mucho 25 minutos. Pasado por
+las más de mil escalas guardadas salta en esas dos y en ninguna más — la
+siguiente más corta de todo el histórico son 37 min, de un Eurowings A319, y
+ésa es buena. Los tests recorren la escala más rápida de cada compañía para
+que siga siendo así.
+
+Los vuelos que **pernoctan** no le afectan: dan huecos de horas, no de
+minutos. (Y son un caso aparte que habrá que mirar en la ampliación: la
+llegada la trabaja un supervisor y la salida otro, al día siguiente.)
+
+### Por qué no se pueden sacar los tiempos de escala de los calzos
+Se intentó y **no vale**. Contrastando las compañías que sí están en la hoja,
+lo medido se pasa del estándar entre 0 y 26 minutos según la compañía (TAP
+EMB90 clava los 45; Air Canada A333 se va a 116 sobre 90). La razón
+hoja/medido va de 0,74 a 1,00, que sobre 60 minutos es una horquilla de 44 a
+60: demasiado ancha para fijar un aviso.
+
+Lo que sí demostró: **las once aerolíneas sin hoja tenían el tiempo por debajo
+de su propia escala más rápida jamás registrada**, así que la salida estimada
+siempre va optimista.
+
+La vía buena la apuntó el supervisor: la **programación** de ARION (STA y STD,
+que la app ya guarda), porque es el tiempo que la compañía planificó, no el
+que salió. Ahí el valor que más se repite ES el estándar.
