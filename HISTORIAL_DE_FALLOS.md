@@ -490,3 +490,27 @@ siempre va optimista.
 La vía buena la apuntó el supervisor: la **programación** de ARION (STA y STD,
 que la app ya guarda), porque es el tiempo que la compañía planificó, no el
 que salió. Ahí el valor que más se repite ES el estándar.
+
+### La programación de ARION sí da los tiempos (12/12/2026)
+La idea del supervisor funcionó donde la mía no. No hay que medir los calzos
+—la realidad lleva encima todos los imprevistos— sino **lo que la compañía
+programó**: el STD menos el STA que ARION publica la noche antes, y que la app
+ya guarda en cada escala.
+
+El control es contundente. En las doce compañías que sí están en la hoja y
+tienen 3 escalas o más, lo programado es **exactamente el valor de la hoja o
+exactamente cinco minutos más. Nunca otra cosa, y nunca por debajo**. (Frente
+al método de los calzos, que se iba de 0 a 26 minutos.)
+
+Se ve hasta el porqué: TAP programa **todo** a 50 aunque la hoja dé 45 a los
+pequeños, y Wizz programa 45 para A320 y A321 aunque la hoja dé 40 al A320.
+La compañía usa un horario plano por flota; la hoja de *handling* afina más.
+
+Así que el estándar está entre ARION−5 y ARION, y **se toma el extremo bajo a
+propósito**: quedarse corto adelanta un poco el aviso de bodegas y no pasa
+nada; pasarse lo retrasa, y eso sí es un problema. Con el suelo de no bajar de
+la escala más rápida que esa compañía ha hecho de verdad.
+
+Corregidos así cinco aviones que estaban **por debajo de su propia escala más
+rápida jamás registrada**: Croatia A220 45→85, Sky Express A320 40→55, A Jet
+737 MAX 45→60, Nile Air A320 40→50, Eurowings A320 40→45.

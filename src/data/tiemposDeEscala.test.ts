@@ -74,3 +74,52 @@ describe('los tiempos de escala coinciden con la hoja de la oficina', () => {
  *  - Un retraso de STD/ETD +5 min no lleva código.
  *  - MGT 4 min de cortesía → sin retraso → CM DL/06.
  */
+
+/*
+ * PROVISIONALES: sacados de la programación de ARION, no de la hoja.
+ *
+ * El método lo propuso el supervisor y está comprobado: en las doce
+ * compañías que SÍ están en la hoja y tienen 3 escalas o más, lo que ARION
+ * programa (STD menos STA) es exactamente el valor de la hoja o exactamente
+ * cinco minutos más. Nunca otra cosa, y NUNCA por debajo.
+ *
+ * Se ve el porqué: TAP programa todo a 50 aunque la hoja dé 45 a los
+ * pequeños, y Wizz programa 45 para A320 y A321 aunque la hoja dé 40 al
+ * A320. La compañía usa un horario plano por flota y la hoja de handling
+ * afina más.
+ *
+ * Así que el estándar está entre ARION−5 y ARION, y se toma el extremo bajo
+ * a propósito: si nos quedamos cortos el aviso de bodegas salta un poco
+ * antes y no pasa nada; si nos pasamos, salta tarde, y eso sí es un
+ * problema. Con el suelo de no bajar de la escala más rápida que esa
+ * compañía ha hecho de verdad.
+ *
+ * Todos estaban ANTES por debajo de su propia escala más rápida jamás
+ * registrada, o sea que la salida estimada iba siempre optimista.
+ */
+const PROVISIONALES: Array<[string, string, number, string]> = [
+  ['CROATIA',    'A220-300', 85, 'ARION 90 ×6, todas exactas; la más rápida real, 62'],
+  ['SKYEXPRESS', 'A320',     55, 'ARION 60 ×8, todas exactas; mediana real 61'],
+  ['A_JET',      '737_MAX',  60, 'ARION 60 ×4; la más rápida real, 60 clavados'],
+  ['NILE_AIR',   'A320',     50, 'ARION 50 ×2; la más rápida real, 57'],
+  ['EUROWINGS',  'A320',     45, 'ARION 45 ×5; con 40 quedaba por debajo de su más rápida (41)'],
+  ['EUROWINGS',  'A319',     40, 'ARION 40 ×3; encaja con la más rápida real (37). Sin cambio'],
+];
+
+describe('tiempos provisionales sacados de la programación de ARION', () => {
+  it.each(PROVISIONALES)('%s %s → %i min (%s)', (aerolinea, modelo, minutos) => {
+    const m = (AIRCRAFT_MODELS[aerolinea] ?? []).find((x) => x.model === modelo);
+    expect(m, `falta ${aerolinea} ${modelo}`).toBeTruthy();
+    expect(m!.turnaroundMinutes).toBe(minutos);
+  });
+});
+
+/*
+ * SIGUEN SIN RESPALDO, ni hoja ni programación de ARION: A Jet 737-800
+ * (una sola escala programada, 70, contra una real de 48: no cuadra),
+ * WestJet, Dan Air, Air Malta, Air Est, BBN, SkyUp y FedEx. De SkyUp y FedEx
+ * hay escalas reales pero ninguna con la programación guardada.
+ *
+ * La programación sólo se guarda cuando ARION respondió al abrir la escala,
+ * y falla a menudo: de las 423 escalas de Wizz A321 sólo 124 la tienen.
+ */

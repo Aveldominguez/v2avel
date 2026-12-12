@@ -13,7 +13,8 @@ export const AIRCRAFT_MODELS: Record<string, AircraftModelConfig[]> = {
     { model: 'A320', label: 'A320', turnaroundMinutes: 45 },
     { model: 'A321', label: 'A321', turnaroundMinutes: 50 },
     { model: '737-800', label: '737-800', turnaroundMinutes: 45 },
-    { model: '737_MAX', label: '737 Max', turnaroundMinutes: 45 },
+    // ARION lo programa a 60, y la escala más rápida de verdad son 60 clavados.
+    { model: '737_MAX', label: '737 Max', turnaroundMinutes: 60 },
     { model: 'A320_AIRBALTIC', label: 'A320 airBaltic', turnaroundMinutes: 45 },
   ],
   AEGEAN: [
@@ -74,12 +75,16 @@ export const AIRCRAFT_MODELS: Record<string, AircraftModelConfig[]> = {
     { model: 'A320', label: 'A320', turnaroundMinutes: 45 },
   ],
   EUROWINGS: [
+    // El A319 se queda en 40: es lo que programa ARION y encaja con la escala
+    // más rápida real (37). El A320 sube a 45, que es lo programado, porque
+    // con 40 quedaba por debajo de su más rápida (41).
     { model: 'A319', label: 'A319', turnaroundMinutes: 40 },
-    { model: 'A320', label: 'A320', turnaroundMinutes: 40 },
+    { model: 'A320', label: 'A320', turnaroundMinutes: 45 },
     { model: 'A321', label: 'A321', turnaroundMinutes: 45 },
   ],
   CROATIA: [
-    { model: 'A220-300', label: 'A220-300', turnaroundMinutes: 45 },
+    // ARION la programa a 90, seis escalas y las seis exactas.
+    { model: 'A220-300', label: 'A220-300', turnaroundMinutes: 85 },
   ],
   AIR_EST: [
     { model: '340F', label: 'SAAB 340F', turnaroundMinutes: 60 },
@@ -112,7 +117,9 @@ export const AIRCRAFT_MODELS: Record<string, AircraftModelConfig[]> = {
     { model: 'OTHER', label: 'Genérico', turnaroundMinutes: 120 },
   ],
   NILE_AIR: [
-    { model: 'A320', label: 'A320', turnaroundMinutes: 40 },
+    // ARION la programa a 50. Nunca la cumplen —la más rápida de verdad son
+    // 57— pero 50 es el techo del estándar y 40 estaba muy por debajo.
+    { model: 'A320', label: 'A320', turnaroundMinutes: 50 },
     { model: 'A321', label: 'A321', turnaroundMinutes: 45 },
   ],
   AZUL: [
@@ -139,7 +146,10 @@ export const AIRCRAFT_MODELS: Record<string, AircraftModelConfig[]> = {
     { model: 'B737', label: 'B737', turnaroundMinutes: 50 },
   ],
   SKYEXPRESS: [
-    { model: 'A320', label: 'A320', turnaroundMinutes: 40 },
+    // ARION la programa a 60, ocho escalas y las ocho exactas, y de calzos a
+    // calzos la mediana real son 61. Tenía 40, por debajo de su escala más
+    // rápida jamás hecha (51).
+    { model: 'A320', label: 'A320', turnaroundMinutes: 55 },
     { model: 'OTHER', label: 'Genérico', turnaroundMinutes: 40 },
   ],
   SKYUP: [
