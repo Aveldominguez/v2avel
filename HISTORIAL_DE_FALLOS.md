@@ -363,3 +363,37 @@ nada que elegir: el 07/12 el agente se quedó con el avión en el puesto.
 **Protege ahora:** el aviso dice la salida que ya existía y nadie había dicho
 —abrir la escala con **Sin Marca**, que lleva bodegas genéricas de todos los
 modelos— y pide reportarlo al terminar para darla de alta.
+
+---
+
+## Doce peticiones en el arranque, y un número que no decía nada (12/12/2026)
+
+### Media docena de componentes preguntando lo mismo
+`useModuleAccess` lo llaman seis sitios —`App` dos veces, más la lista de
+escalas, el selector de módulos y la pantalla de equipos— y **cada uno lanzaba
+sus dos consultas**. En el arranque eso son doce peticiones a la vez.
+
+Y no van en paralelo: el navegador abre unas pocas conexiones por servidor, así
+que hacen cola, y esa cola se come el tiempo de lo que el agente sí está
+esperando. Con cobertura mala caen todas juntas. En el diario se ve tal cual:
+
+- 06/12 09:51:49 → **seis** «no se pudo comprobar el acceso» en el mismo
+  segundo, más tres de ARION y una promesa abortada.
+- 06/12 13:07:01, otro móvil → **nueve** en el mismo segundo, más cuatro de
+  ARION.
+
+**Protege ahora:** la consulta que ya va en vuelo se comparte, así que doce
+vuelven a ser dos. No se guarda el resultado —sólo se comparte mientras está
+en el aire—, porque un fallo cacheado es justo lo que encerró al agente una
+jornada entera. Hay test de las dos cosas: seis componentes son dos consultas,
+y cuando la compartida termina el siguiente vuelve a preguntar de verdad.
+
+### «no volvió hasta 4803 min después»
+El latido escribió eso. Son tres días y ocho horas, y el número **no mide la
+congelación**: mide lo que tardó el agente en volver a abrir la app. Contado
+así, hacía pasar por congelación lo que probablemente fue la app cerrada en
+segundo plano, e inflaba el contador de congelaciones del reporte.
+
+**Protege ahora:** se dice en días y horas, y por encima de cuatro horas la
+línea cambia: «no se **volvió a abrir** hasta 3 días y 8 h después, así que no
+se sabe cuánto estuvo colgada».

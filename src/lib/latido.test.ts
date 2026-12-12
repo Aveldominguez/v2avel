@@ -11,7 +11,7 @@ vi.mock('@/lib/pulsoAparte', () => ({
   leerPulsoAparte: () => Promise.resolve(pulsoDelOtroHilo),
 }));
 
-import { latir, revisarLatidoAnterior } from '@/lib/latido';
+import { latir, revisarLatidoAnterior, contarTiempo } from '@/lib/latido';
 
 const CLAVE = 'v2avel.latido';
 const ponLatido = (l: Record<string, unknown>) => localStorage.setItem(CLAVE, JSON.stringify(l));
@@ -112,5 +112,46 @@ describe('el latido', () => {
     revisarLatidoAnterior();
     await esperar();
     expect(bloqueos()).toHaveLength(1);
+  });
+});
+
+describe('contarTiempo', () => {
+  it('no suelta números que no se leen', () => {
+    // Lo que salió en el diario del 12/12/2026 fue «4803 min».
+    expect(contarTiempo(4803 * 60_000)).toBe('3 días y 8 h');
+    expect(contarTiempo(45_000)).toBe('45 s');
+    expect(contarTiempo(7 * 60_000)).toBe('7 min');
+    expect(contarTiempo(150 * 60_000)).toBe('2 h y 30 min');
+    expect(contarTiempo(24 * 60 * 60_000)).toBe('1 día');
+  });
+});
+
+describe('un hueco de días no se cuenta como congelación medida', () => {
+  const CLAVE2 = 'v2avel.latido';
+  it('dice que no se volvió a abrir, y que la duración no informa', async () => {
+    localStorage.clear();
+    anotado.length = 0;
+    pulsoDelOtroHilo = null;
+    localStorage.setItem(CLAVE2, JSON.stringify({
+      t: Date.now() - 4803 * 60_000, visible: true, ruta: '/',
+    }));
+    revisarLatidoAnterior();
+    await esperar();
+    const linea = anotado.filter(a => a.tipo === 'bloqueo')[0].texto;
+    expect(linea).toContain('no se volvió a abrir hasta 3 días y 8 h después');
+    expect(linea).toContain('no se sabe cuánto estuvo colgada');
+    expect(linea).not.toContain('4803');
+  });
+
+  it('pero una congelación de minutos sí se cuenta como tal', async () => {
+    localStorage.clear();
+    anotado.length = 0;
+    pulsoDelOtroHilo = null;
+    localStorage.setItem(CLAVE2, JSON.stringify({ t: Date.now() - 7 * 60_000, visible: true }));
+    revisarLatidoAnterior();
+    await esperar();
+    const linea = anotado.filter(a => a.tipo === 'bloqueo')[0].texto;
+    expect(linea).toContain('dejó de responder');
+    expect(linea).toContain('no volvió hasta 7 min después');
   });
 });

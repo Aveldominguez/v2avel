@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { getCompartmentsByAirline } from '@/data/compartmentDefinitions';
+import { getCompartmentsByAirline, isPairedHold } from '@/data/compartmentDefinitions';
+import type { HoldEntry } from '@/data/compartmentDefinitions';
 import { getModelsForAirline } from '@/data/aircraftModels';
 
 /**
@@ -23,7 +24,10 @@ describe('Air Malta A320', () => {
       'COMPARTIMIENTO 4',
       'Bulk',
     ]);
-    expect(comps.map((c) => c.holds.map((h) => h.label))).toEqual([
+    // Air Malta no tiene bodegas partidas; si alguna lo fuera, esto lo diría
+    // en vez de reventar.
+    const etiqueta = (h: HoldEntry) => (isPairedHold(h) ? `${h.left.label}|${h.right.label}` : h.label);
+    expect(comps.map((c) => c.holds.map(etiqueta))).toEqual([
       ['Bodega 11 🚪', 'Bodega 12', 'Bodega 13'],
       ['Bodega 31', 'Bodega 32'],
       ['Bodega 41 🚪', 'Bodega 42'],
@@ -38,7 +42,9 @@ describe('Air Malta A320', () => {
   });
 
   it('cada bodega guarda en un sitio distinto', () => {
-    const ids = getCompartmentsByAirline('AIR_MALTA', 'A320').flatMap((c) => c.holds.map((h) => h.id));
+    const ids = getCompartmentsByAirline('AIR_MALTA', 'A320').flatMap((c) =>
+      c.holds.flatMap((h) => (isPairedHold(h) ? [h.left.id, h.right.id] : [h.id])),
+    );
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.length).toBe(8);
   });

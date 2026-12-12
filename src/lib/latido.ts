@@ -32,6 +32,27 @@ const CADA_MS = 5000;
 /** Por debajo de esto es el móvil haciendo sus cosas, no una muerte. */
 const MUERTE_MINIMA_MS = 45_000;
 
+/**
+ * Por encima de esto, el hueco ya no habla de la congelación: habla de que
+ * nadie abrió la app. Una jornada no dura más de esto.
+ */
+const TANTO_QUE_NO_DICE_NADA_MS = 4 * 60 * 60_000;
+
+/** Un hueco de tiempo en palabras que se entiendan de un vistazo. */
+export const contarTiempo = (ms: number): string => {
+  const seg = Math.round(ms / 1000);
+  if (seg < 90) return `${seg} s`;
+  const min = Math.round(seg / 60);
+  if (min < 90) return `${min} min`;
+  const horas = Math.floor(min / 60);
+  const resto = min % 60;
+  if (horas < 24) return resto ? `${horas} h y ${resto} min` : `${horas} h`;
+  const dias = Math.floor(horas / 24);
+  const horasResto = horas % 24;
+  const d = dias === 1 ? '1 día' : `${dias} días`;
+  return horasResto ? `${d} y ${horasResto} h` : d;
+};
+
 interface Latido {
   t: number;
   visible: boolean;
@@ -91,14 +112,25 @@ export function revisarLatidoAnterior(): void {
   const hora = new Date(ultimo.t).toLocaleTimeString('es-ES', {
     hour: '2-digit', minute: '2-digit', second: '2-digit',
   });
-  const minutos = Math.round(parado / 60_000);
   const donde = ultimo.ruta ? ` en ${ultimo.ruta}` : '';
   const gasto = ultimo.memoria
     ? `, con ${ultimo.memoria} MB de memoria gastados${ultimo.techo ? ` de ${ultimo.techo} MB` : ''}`
     : '';
+  /*
+   * Lo que mide `parado` no es cuánto estuvo colgada: es cuánto tardó el
+   * agente en volver a abrirla. Si tarda tres días, decir «no volvió hasta
+   * 4803 min después» —que es lo que salió en el diario del 12/12/2026— no
+   * informa de nada y encima hace pasar por congelación lo que puede ser
+   * simplemente la app cerrada en segundo plano.
+   *
+   * Así que por encima de unas horas se dice lo que de verdad se sabe, que es
+   * que no se volvió a abrir, y se avisa de que la duración no dice nada.
+   */
   anotar(
     'bloqueo',
-    `la app dejó de responder a las ${hora}${donde} CON LA PANTALLA DELANTE${gasto}, y no volvió hasta ${minutos} min después`,
+    parado > TANTO_QUE_NO_DICE_NADA_MS
+      ? `la app murió a las ${hora}${donde} CON LA PANTALLA DELANTE${gasto}, y no se volvió a abrir hasta ${contarTiempo(parado)} después, así que no se sabe cuánto estuvo colgada`
+      : `la app dejó de responder a las ${hora}${donde} CON LA PANTALLA DELANTE${gasto}, y no volvió hasta ${contarTiempo(parado)} después`,
   );
 
   // Y ahora el veredicto, que hay que ir a buscar al otro hilo.

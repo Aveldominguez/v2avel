@@ -45,6 +45,76 @@ export const olvidarAccesoGuardado = (): void => {
 };
 
 /**
+ * Una sola consulta para todos los que preguntan.
+ *
+ * `useModuleAccess` lo llaman media docena de componentes —App dos veces— y
+ * cada uno lanzaba SUS DOS consultas. En arranque eso son una docena de
+ * peticiones a la vez, todas con 20 s de paciencia, y cuando la cobertura es
+ * mala abortan juntas: en el diario del 06/12/2026 salieron seis «no se pudo
+ * comprobar el acceso» en el MISMO segundo, y nueve en otro móvil.
+ *
+ * El navegador sólo abre unas pocas conexiones por servidor, así que esa
+ * docena no va en paralelo: hace cola, y la cola se come el tiempo de lo que
+ * el agente sí está esperando. Aquí se comparte la petición que ya va en
+ * vuelo, de modo que doce vuelven a ser dos.
+ *
+ * No se guarda el resultado: sólo se comparte mientras está en el aire. Un
+ * fallo cacheado es justo lo que encerró al agente una jornada entera.
+ */
+interface Permisos { isAdmin: boolean; rampa: boolean; equipos: boolean }
+
+let enVuelo: { uid: string; promesa: Promise<Permisos> } | null = null;
+
+const consultarPermisos = (uid: string): Promise<Permisos> => {
+  if (enVuelo?.uid === uid) return enVuelo.promesa;
+
+  const promesa = (async (): Promise<Permisos> => {
+    const [rol, acceso] = await Promise.all([
+      supabase.from('user_roles').select('role').eq('user_id', uid).eq('role', 'admin').maybeSingle(),
+      supabase.from('user_module_access').select('module').eq('user_id', uid),
+    ]);
+
+    /*
+     * MIRAR EL ERROR. Esto es lo que arruinó una jornada entera.
+     *
+     * La librería de Supabase no lanza excepción cuando algo falla: devuelve
+     * `data: null` y el error en un campo aparte. Antes aquí sólo se recogía
+     * `data`, así que un segundo malo de cobertura llegaba como una respuesta
+     * vacía, se interpretaba como «este usuario no tiene ningún módulo», y
+     * —lo peor— SE GUARDABA EN EL MÓVIL.
+     *
+     * A partir de ahí la app quedaba bloqueada con «no tienes módulos»,
+     * cerrarla del todo no servía de nada porque al abrir lo primero que hacía
+     * era leer esa caché envenenada, y como también decía `isAdmin: false` el
+     * administrador no podía ni entrar al panel a arreglarlo. Un fallo de red
+     * de un segundo encerraba al agente para el resto del turno.
+     */
+    const fallo = rol.error ?? acceso.error;
+    if (fallo) throw fallo;
+
+    const isAdmin = !!rol.data;
+    const modules = new Set<ModuleKey>((acceso.data || []).map((r: { module: ModuleKey }) => r.module));
+    return {
+      isAdmin,
+      rampa: isAdmin || modules.has('rampa'),
+      equipos: isAdmin || modules.has('equipos'),
+    };
+  })();
+
+  // En cuanto termina —bien o mal— deja de compartirse, para que el siguiente
+  // que pregunte vuelva a intentarlo de verdad.
+  enVuelo = { uid, promesa };
+  void promesa.catch(() => undefined).finally(() => {
+    if (enVuelo?.promesa === promesa) enVuelo = null;
+  });
+
+  return promesa;
+};
+
+/** Para los tests: olvida la consulta que estuviera compartiéndose. */
+export const olvidarConsultaEnVuelo = (): void => { enVuelo = null; };
+
+/**
  * Returns which modules the current user can access.
  * Hydrated synchronously from localStorage so it works offline.
  */
@@ -75,43 +145,7 @@ export const useModuleAccess = (): ModuleAccess => {
       if (cached && !cancelled) setState({ loading: false, error: false, ...cached });
 
       try {
-        const [rol, acceso] = await Promise.all([
-          supabase.from('user_roles').select('role').eq('user_id', user.id).eq('role', 'admin').maybeSingle(),
-          supabase.from('user_module_access').select('module').eq('user_id', user.id),
-        ]);
-
-        /*
-         * MIRAR EL ERROR. Esto es lo que arruinó una jornada entera.
-         *
-         * La librería de Supabase no lanza excepción cuando algo falla:
-         * devuelve `data: null` y el error en un campo aparte. Antes aquí sólo
-         * se recogía `data`, así que un segundo malo de cobertura llegaba como
-         * una respuesta vacía, se interpretaba como «este usuario no tiene
-         * ningún módulo», y —lo peor— SE GUARDABA EN EL MÓVIL.
-         *
-         * A partir de ahí la app quedaba bloqueada con «no tienes módulos»,
-         * cerrarla del todo no servía de nada porque al abrir lo primero que
-         * hacía era leer esa caché envenenada, y como también decía
-         * `isAdmin: false` el administrador no podía ni entrar al panel a
-         * arreglarlo. Un fallo de red de un segundo encerraba al agente para
-         * el resto del turno.
-         *
-         * Tratándolo como lo que es —un fallo, no una respuesta— se conserva
-         * la caché buena que ya hubiera y se dice la verdad: no se ha podido
-         * comprobar.
-         */
-        const fallo = rol.error ?? acceso.error;
-        if (fallo) throw fallo;
-
-        const roleRow = rol.data;
-        const accessRows = acceso.data;
-        const isAdmin = !!roleRow;
-        const modules = new Set<ModuleKey>((accessRows || []).map((r: { module: ModuleKey }) => r.module));
-        const next = {
-          isAdmin,
-          rampa: isAdmin || modules.has('rampa'),
-          equipos: isAdmin || modules.has('equipos'),
-        };
+        const next = await consultarPermisos(user.id);
         writeCache(user.id, next);
         if (!cancelled) setState({ loading: false, error: false, ...next });
       } catch (e) {
