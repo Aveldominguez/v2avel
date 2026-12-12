@@ -397,3 +397,21 @@ segundo plano, e inflaba el contador de congelaciones del reporte.
 **Protege ahora:** se dice en días y horas, y por encima de cuatro horas la
 línea cambia: «no se **volvió a abrir** hasta 3 días y 8 h después, así que no
 se sabe cuánto estuvo colgada».
+
+---
+
+## Aegean A321 a granel (12/12/2026)
+
+Reportado por un supervisor desde la propia app: hay un A321 de Aegean **sin
+cinta corrediza** en las bodegas, que se carga maleta a maleta, y en la app no
+había dónde apuntarlo.
+
+Va como **modelo aparte** («A321 Granel»), no tocando el A321 normal. Esto es
+la regla y no una preferencia: cambiar la definición de un modelo que ya se ha
+usado **borra de la vista lo escrito en las escalas trabajadas**, porque cada
+bodega guarda en una llave y esa llave sale del modelo. Hay test de que las
+llaves del A321 y las del granel **no comparten ni una**.
+
+El tiempo de escala se ha dejado **igual que el del A321 normal** a propósito:
+nadie ha dicho cuánto debe ser, y es la cuenta atrás que ve el agente en
+plataforma. No se inventa.

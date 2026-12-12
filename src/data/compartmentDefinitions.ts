@@ -1417,6 +1417,54 @@ export const EUROWINGS_A320_COMPARTMENTS: CompartmentDefinition[] = [
   },
 ];
 
+/*
+ * Aegean A321 a granel.
+ *
+ * Reportado por un supervisor el 12/12/2026: hay un A321 de Aegean SIN cinta
+ * corrediza en las bodegas, que se carga maleta a maleta. No es el A321 normal
+ * y por eso va como modelo aparte, igual que el «321 Granel» de TAP: si se
+ * tocara la definición del A321 se borraría de la vista lo escrito en las
+ * escalas ya trabajadas.
+ */
+export const AEGEAN_A321_GRANEL_COMPARTMENTS: CompartmentDefinition[] = [
+  {
+    id: 'aegean-321g-comp1', airline: 'AEGEAN', compartmentName: 'COMPARTIMIENTO 1',
+    holds: [
+      { id: createHoldId('AEGEAN', '321g-11'), label: 'Bodega 11' },
+      { id: createHoldId('AEGEAN', '321g-12'), label: 'Bodega 12' },
+    ],
+  },
+  {
+    id: 'aegean-321g-comp2', airline: 'AEGEAN', compartmentName: 'COMPARTIMIENTO 2',
+    holds: [
+      { id: createHoldId('AEGEAN', '321g-21'), label: 'Bodega 21' },
+      { id: createHoldId('AEGEAN', '321g-22'), label: 'Bodega 22' },
+      { id: createHoldId('AEGEAN', '321g-23'), label: 'Bodega 23' },
+    ],
+  },
+  {
+    id: 'aegean-321g-comp3', airline: 'AEGEAN', compartmentName: 'COMPARTIMIENTO 3',
+    holds: [
+      { id: createHoldId('AEGEAN', '321g-31'), label: 'Bodega 31' },
+      { id: createHoldId('AEGEAN', '321g-32'), label: 'Bodega 32' },
+      { id: createHoldId('AEGEAN', '321g-33'), label: 'Bodega 33' },
+    ],
+  },
+  {
+    id: 'aegean-321g-comp4', airline: 'AEGEAN', compartmentName: 'COMPARTIMIENTO 4',
+    holds: [
+      { id: createHoldId('AEGEAN', '321g-41'), label: 'Bodega 41' },
+      { id: createHoldId('AEGEAN', '321g-42'), label: 'Bodega 42' },
+    ],
+  },
+  {
+    id: 'aegean-321g-comp5', airline: 'AEGEAN', compartmentName: 'COMPARTIMIENTO 5',
+    holds: [
+      { id: createHoldId('AEGEAN', '321g-51'), label: 'Bodega 51 (bulk)' },
+    ],
+  },
+];
+
 // Air Malta A320
 //
 // Dictado por el supervisor el 09/12/2026. Las puertas van marcadas con 🚪 en
@@ -1819,6 +1867,7 @@ const getCompartmentsByAirlineRaw = (airline: AirlineCode, aircraftModel?: strin
   if (airline === 'AEGEAN') {
     if (aircraftModel === 'A320') return AEGEAN_A320_COMPARTMENTS;
     if (aircraftModel === 'A321') return AEGEAN_A321_COMPARTMENTS;
+    if (aircraftModel === 'A321_GRANEL') return AEGEAN_A321_GRANEL_COMPARTMENTS;
     return [];
   }
   if (airline === 'TRANSAVIA') {

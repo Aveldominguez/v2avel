@@ -19,6 +19,10 @@ export const AIRCRAFT_MODELS: Record<string, AircraftModelConfig[]> = {
   AEGEAN: [
     { model: 'A320', label: 'A320', turnaroundMinutes: 50, cleaningMinutes: 12 },
     { model: 'A321', label: 'A321', turnaroundMinutes: 55, cleaningMinutes: 15 },
+    // Sin cinta corrediza: se carga maleta a maleta. El tiempo de escala queda
+    // igual que el del A321 normal porque NADIE LO HA DICHO todavía; no se
+    // inventa, que es la cuenta atrás que ve el agente en plataforma.
+    { model: 'A321_GRANEL', label: 'A321 Granel', turnaroundMinutes: 55, cleaningMinutes: 15 },
   ],
   TAP: [
     { model: 'EMB90', label: 'EMB90', turnaroundMinutes: 45 },
