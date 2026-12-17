@@ -49,7 +49,7 @@ export const NovedadesTrasActualizar: React.FC = () => {
         <Sparkles size={20} className="mt-0.5 shrink-0 text-white" />
         <div className="min-w-0 flex-1">
           <p className="font-bold leading-tight text-white">
-            La app se ha actualizado a la v{parseFloat(APP_VERSION)}
+            La app se ha actualizado a la v{APP_VERSION}
           </p>
           <p className="text-sm text-white">Esto es lo que cambia:</p>
         </div>

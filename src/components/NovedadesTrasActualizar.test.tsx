@@ -21,7 +21,10 @@ describe('aviso de novedades tras actualizar', () => {
   it('tras actualizar sale, con la lista de cambios', () => {
     localStorage.setItem('version_vista', '4.842');
     render(<NovedadesTrasActualizar />);
-    expect(screen.getByText(/se ha actualizado a la v4.85/i)).toBeTruthy();
+    // La versión va ENTERA, sin recortar. Con parseFloat, la 4.850 se
+    // pintaba como «4.85» y la 4.920 como «4.92»: dos versiones distintas
+    // se leen igual en pantalla, y entonces un reporte no dice de cuál viene.
+    expect(screen.getByText(/se ha actualizado a la v4\.850/i)).toBeTruthy();
     expect(screen.getByText('Arreglada una cosa')).toBeTruthy();
     expect(screen.getByText('Y otra más')).toBeTruthy();
   });

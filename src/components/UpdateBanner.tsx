@@ -1,7 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { RefreshCw, Loader2, Plane } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAppUpdate } from '@/hooks/useAppUpdate';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { APP_VERSION } from '@/config/version';
+import {
+  actualizarAlArrancar,
+  arranqueEnFrio,
+  leerIntentoPrevio,
+  olvidarIntento,
+} from '@/lib/actualizacionEnArranque';
 import { toast } from 'sonner';
 
 /**
@@ -11,7 +19,35 @@ import { toast } from 'sonner';
  */
 export const UpdateBanner: React.FC = () => {
   const { updating, updateAvailable, remoteVersion, remoteChangelog, applyUpdate } = useAppUpdate();
+  const { connectivity } = useOnlineStatus();
   const [showChangelog, setShowChangelog] = useState(false);
+  const yaSeIntento = useRef(false);
+
+  // Si la versión a la que saltamos ya está corriendo, el intento cumplió y se
+  // borra. Si no, se queda apuntado y frena el bucle.
+  useEffect(() => { olvidarIntento(APP_VERSION); }, []);
+
+  /*
+    Coger la versión nueva al abrir, sin esperar a que nadie pulse el banner.
+    Las condiciones y el motivo de cada una están en actualizacionEnArranque.ts;
+    aquí sólo se le pasan las circunstancias. Se intenta UNA vez por carga: si
+    dice que no, el banner se queda como siempre.
+  */
+  useEffect(() => {
+    if (yaSeIntento.current) return;
+    // version.json se lee con retraso a propósito; hasta que llegue no hay nada
+    // que decidir. Y sólo trae valor cuando la versión es distinta a la nuestra.
+    if (!remoteVersion) return;
+    yaSeIntento.current = true;
+    void actualizarAlArrancar({
+      arranqueEnFrio: arranqueEnFrio(),
+      versionLocal: APP_VERSION,
+      versionRemota: remoteVersion,
+      ruta: window.location.pathname,
+      servidorAlcanzable: connectivity === 'online',
+      intentoPrevio: leerIntentoPrevio(),
+    });
+  }, [remoteVersion, connectivity]);
 
   useEffect(() => {
     if (updateAvailable) {

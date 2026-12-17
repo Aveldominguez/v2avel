@@ -614,7 +614,7 @@ const TurnaroundList: React.FC = () => {
               fila nueva y el texto se metía por detrás del botón de tema.
             */}
             <div className="text-center min-w-0">
-              <h1 className="text-lg font-bold leading-tight truncate">Control Rampa v{parseFloat(APP_VERSION)}</h1>
+              <h1 className="text-lg font-bold leading-tight truncate">Control Rampa v{APP_VERSION}</h1>
               <p className="text-xs text-muted-foreground truncate">Operaciones de rampa</p>
               <ConnectivityChip textoSiempre className="mx-auto mt-1" />
             </div>

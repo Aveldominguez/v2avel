@@ -567,3 +567,47 @@ sufijo. Indicio, no prueba.
 Marcar «hasta aquí enviado» por la hora **no vale**, y lo cazó un test: ese
 día hubo cinco anotaciones en el mismo segundo, y dos en el mismo
 milisegundo se pisan. Va por número de orden.
+
+## Móviles con paquetes viejos (17/12/2026)
+
+Diagnosticar el cuelgue del 16/12 se atascó en una duda tonta: no se sabía qué
+versión corría el móvil que mandó el reporte. Las líneas del diario traían un
+formato que el código de ese día ya no podía escribir, pero eso era un indicio,
+no una prueba. El reporte no llevaba la versión. La 4.918 la añadió.
+
+Queda el problema de fondo: el banner de «Nueva versión disponible» existe y
+detecta bien, pero **espera a que alguien lo pulse**. Con el avión en puerta
+nadie lo pulsa. El propio Chrome del usuario enseñaba la 4.917 como «disponible»
+cuando se abrió el panel de administración.
+
+Hoy eso sólo significa perderse mejoras. En cuanto la app guarde por campos y
+admita varias cuentas a la vez en la misma escala —el cambio que viene—, dos
+móviles con versiones distintas escribiendo en la misma escala se pisan el
+trabajo, y esa hora acaba en el parte que se manda a la compañía. La disciplina
+de versiones pasa de incordio a requisito.
+
+La 4.919 actualiza sola al abrir. Lo que NO hace, y por qué:
+
+- No recarga con la app ya abierta. Recargar con una escala a medias es
+  exactamente el susto que se está persiguiendo.
+- No recarga con una escala en pantalla, ni en arranque en frío: la app vuelve a
+  la última ruta, y una recarga automática ahí se ve igual que un cuelgue.
+- No recarga sin llegar al servidor: la recarga no podría traer el paquete.
+- No borra cachés ni desregistra el service worker. Eso lo hace el botón de la
+  cabecera a mano. Automático dejaría la app sin copia offline justo con mala
+  cobertura, y entonces no arranca: pantalla en blanco.
+- Lo intenta **una sola vez por versión de destino**. Un despliegue a medias en
+  el CDN dejaría la app recargándose en bucle, que es peor que la versión vieja.
+
+Deja escrito en el diario tanto lo que hizo como el motivo de no hacerlo, que es
+igual de útil: saber por qué un móvil se quedó atrás vale tanto como que se
+actualice.
+
+### De paso: la versión se pintaba recortada
+
+`parseFloat(APP_VERSION)` en la cabecera «Control Rampa» y en el aviso de
+novedades. `parseFloat('4.920')` da `4.92`. La versión siguiente a la 4.919 es la
+4.920, así que el fallo iba a aparecer en dos versiones: dos paquetes distintos
+leyéndose igual en pantalla, justo cuando hace falta distinguirlos para mandar un
+fallo. El test que lo cubría usaba `/v4.85/` contra la versión `'4.850'` y pasaba
+con el recorte y sin él; ahora comprueba la versión entera.
