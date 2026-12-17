@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { anotar, leerDiario, borrarDiario, diarioComoTexto } from './diario';
+import { anotar, leerDiario, borrarDiario, diarioComoTexto, resumirDiario, marcarDiarioEnviado } from './diario';
 
 /**
  * El diario es lo que convierte «otra vez se bloqueó» en «aquí está la causa».
@@ -96,12 +96,72 @@ describe('diario de a bordo', () => {
      * se está buscando qué pasó y a qué hora.
      */
     anotar('guardado', 'bloqueado por subidas');
-    expect(diarioComoTexto()).toMatch(/^\d{2}\/\d{2} \d{2}:\d{2}:\d{2} \[guardado\]/);
+    // La anotación empieza por la hora local. Delante va la cabecera de
+    // versión, que marca con qué paquete se escribió lo que sigue.
+    expect(diarioComoTexto()).toMatch(/^--- v[\d.]+ ---$/m);
+    expect(diarioComoTexto()).toMatch(/^\d{2}\/\d{2} \d{2}:\d{2}:\d{2} \[guardado\]/m);
   });
 
   it('una fecha corrupta no rompe la lectura del diario', () => {
     localStorage.setItem('v2avel.diario', JSON.stringify([{ t: 'ni fecha ni nada', tipo: 'aviso', texto: 'x' }]));
     expect(() => diarioComoTexto()).not.toThrow();
     expect(diarioComoTexto()).toContain('ni fecha ni nada');
+  });
+});
+
+/*
+ * El contador que mintió el 16/12.
+ *
+ * El diario no se poda, así que la congelación del 09/12 viajaba en todos
+ * los envíos y cada reporte decía «1 congelación» como si fuera nueva. Dos
+ * reportes distintos del mismo día dijeron lo mismo, y era la misma de una
+ * semana antes.
+ */
+describe('qué trae de nuevo el diario', () => {
+  beforeEach(() => { borrarDiario(); localStorage.clear(); });
+
+  it('antes de enviar nada, todo es nuevo', () => {
+    anotar('error', 'uno');
+    anotar('bloqueo', 'se quedó parada');
+    const r = resumirDiario();
+    expect(r.nuevas).toBe(2);
+    expect(r.bloqueos).toBe(1);
+    expect(r.bloqueosViejos).toBe(0);
+  });
+
+  it('lo ya enviado deja de contar como nuevo, pero no se oculta', () => {
+    anotar('bloqueo', 'la del 09/12');
+    marcarDiarioEnviado();
+
+    const r = resumirDiario();
+    expect(r.nuevas).toBe(0);
+    expect(r.bloqueos).toBe(0);
+    expect(r.bloqueosViejos).toBe(1);
+    expect(r.total).toBe(1);
+  });
+
+  it('una congelación nueva después de enviar SÍ cuenta', () => {
+    anotar('bloqueo', 'la vieja');
+    marcarDiarioEnviado();
+    anotar('bloqueo', 'ésta es de hoy');
+
+    const r = resumirDiario();
+    expect(r.bloqueos).toBe(1);
+    expect(r.bloqueosViejos).toBe(1);
+    expect(r.nuevas).toBe(1);
+  });
+
+  it('la versión se escribe una vez y sólo se repite cuando cambia', () => {
+    anotar('aviso', 'una');
+    anotar('aviso', 'dos');
+    const cabeceras = diarioComoTexto().split('\n').filter((l) => l.startsWith('--- v'));
+    expect(cabeceras).toHaveLength(1);
+  });
+
+  it('un diario de un paquete viejo, sin versión, se marca como tal', () => {
+    localStorage.setItem('v2avel.diario', JSON.stringify([
+      { t: new Date().toISOString(), tipo: 'aviso', texto: 'de antes' },
+    ]));
+    expect(diarioComoTexto()).toContain('versión sin registrar');
   });
 });

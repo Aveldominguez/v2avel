@@ -514,3 +514,56 @@ la escala más rápida que esa compañía ha hecho de verdad.
 Corregidos así cinco aviones que estaban **por debajo de su propia escala más
 rápida jamás registrada**: Croatia A220 45→85, Sky Express A320 40→55, A Jet
 737 MAX 45→60, Nile Air A320 40→50, Eurowings A320 40→45.
+
+---
+
+## El silencio del 16/12/2026
+
+Ese día la app dejó de responder a cualquier toque en plena escala: ni
+escribir, ni registrar horas, ni volver atrás. Hubo que cerrarla entera y
+reabrirla. **El detector de congelaciones no escribió ni una línea.**
+
+```
+14:36:39  app arrancada
+14:57:31  [red] online → unreachable
+14:58:34  [error] Error saving: AbortError: Fetch is aborted
+15:02:49  app arrancada      ← cerrada y reabierta a mano
+```
+
+El hueco son cuatro minutos y el umbral son 45 segundos, así que debería
+haber saltado. El silencio encajaba igual de bien con **dos explicaciones
+opuestas**:
+
+1. El hilo principal siguió vivo hasta el final, o sea que la pantalla no
+   respondía por algo **tapando los toques** —no por un atasco.
+2. El móvil llevaba un paquete viejo, sin detector.
+
+No se pudo separar. El diario no decía de qué versión salía cada línea, y
+`revisarLatidoAnterior` tenía **tres salidas mudas**: sin dato, hueco corto,
+pantalla apagada. Callarse no es una respuesta cuando el silencio significa
+cosas contrarias.
+
+Pista a favor de la segunda: las cinco líneas de las 23:07:48 vienen sin el
+sufijo «(había copia guardada)» que está en el código desde la v4.887, y
+traen un `AbortError:` con un trozo de pila que `decirElFallo` no produce.
+El paquete vivo tiene una sola aparición de ese mensaje y siempre con
+sufijo. Indicio, no prueba.
+
+**Lo que se arregla:**
+
+- **La versión en cada anotación**, escrita sólo cuando cambia, de modo que
+  el diario marca el punto exacto donde el móvil cambió de paquete. Y cuatro
+  líneas de cabecera en el reporte: versión, instalada o no en la pantalla
+  de inicio, si la sirve el service worker, y memoria. Nada de esto
+  identifica a nadie.
+- **El detector habla siempre.** Cada salida deja dicho por qué. La que
+  importa: *«al arrancar: el hilo principal seguía vivo hasta hace 3 s — si
+  la pantalla no respondía, NO fue un atasco del hilo»*. Esa línea habría
+  cerrado el 16/12 en el acto.
+- **El contador cuenta lo nuevo.** El diario no se poda, así que la
+  congelación del 09/12 viajaba en todos los envíos: dos reportes distintos
+  del 16/12 dijeron «1 congelación» y era la misma de una semana antes.
+
+Marcar «hasta aquí enviado» por la hora **no vale**, y lo cazó un test: ese
+día hubo cinco anotaciones en el mismo segundo, y dos en el mismo
+milisegundo se pisan. Va por número de orden.

@@ -3,7 +3,8 @@ import { Stethoscope, Loader2, Check } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from '@/hooks/use-toast';
-import { diarioComoTexto, leerDiario } from '@/lib/diario';
+import { diarioComoTexto, resumirDiario, marcarDiarioEnviado } from '@/lib/diario';
+import { cabeceraDelMovil } from '@/lib/cabeceraDelMovil';
 import { cn } from '@/lib/utils';
 
 /**
@@ -33,9 +34,7 @@ export const EnviarDiario: React.FC<{ className?: string; onDone?: () => void }>
     if (!user || enviando) return;
     setEnviando(true);
     try {
-      const anotaciones = leerDiario();
-      const bloqueos = anotaciones.filter(a => a.tipo === 'bloqueo').length;
-      const errores = anotaciones.filter(a => a.tipo === 'error').length;
+      const r = resumirDiario();
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { error } = await (supabase as any).from('issue_reports').insert({
@@ -43,14 +42,25 @@ export const EnviarDiario: React.FC<{ className?: string; onDone?: () => void }>
         user_email: user.email ?? null,
         // Un resumen en la descripción para no tener que abrir el diario sólo
         // para saber si trae algo.
-        description: `Diario enviado desde la app · ${anotaciones.length} anotaciones`
-          + (bloqueos ? ` · ${bloqueos} congelación(es)` : '')
-          + (errores ? ` · ${errores} error(es)` : ''),
-        diagnostico: diarioComoTexto(),
+        /*
+         * El resumen cuenta LO NUEVO, no el diario entero.
+         *
+         * El diario no se poda, así que contar el total hacía que la
+         * congelación del 09/12 saliera en todos los envíos. El 16/12 dos
+         * reportes distintos decían «1 congelación» y era la misma de una
+         * semana antes: se perdió una tarde mirando un fallo que ya estaba
+         * mirado. Lo viejo se sigue diciendo, pero aparte y con su nombre.
+         */
+        description: `Diario enviado desde la app · ${r.nuevas} anotaciones nuevas (${r.total} en total)`
+          + (r.bloqueos ? ` · ${r.bloqueos} congelación(es) NUEVA(S)` : '')
+          + (r.errores ? ` · ${r.errores} error(es) nuevo(s)` : '')
+          + (r.bloqueosViejos ? ` · (${r.bloqueosViejos} congelación(es) ya enviada(s) antes)` : ''),
+        diagnostico: `${cabeceraDelMovil()}\n\n${diarioComoTexto()}`,
         screenshot_urls: [],
       });
       if (error) throw error;
 
+      marcarDiarioEnviado();
       setEnviado(true);
       toast({
         title: 'Diario enviado',

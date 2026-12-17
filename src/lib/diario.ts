@@ -20,7 +20,19 @@
  * pantalla, y esto no puede convertirse en el problema que viene a resolver.
  */
 
+import { APP_VERSION } from '@/config/version';
+
 const CLAVE = 'v2avel.diario';
+/** Marca de hasta dónde llegó el último reporte enviado. */
+const CLAVE_ENVIADO = 'v2avel.diario.enviado';
+
+/** El último número de orden repartido. Se siembra de lo que ya hay guardado. */
+let contador: number | null = null;
+const siguienteNumero = (xs: Anotacion[]): number => {
+  if (contador === null) contador = xs.reduce((m, a) => Math.max(m, a.n ?? 0), 0);
+  contador += 1;
+  return contador;
+};
 const TOPE = 400;
 /** Más de esto y una sola anotación larga se come el almacenamiento. */
 const MAX_TEXTO = 500;
@@ -34,6 +46,25 @@ export interface Anotacion {
   texto: string;
   /** Dónde estaba el agente: ruta de la app. */
   donde?: string;
+  /**
+   * Número de orden, siempre creciente.
+   *
+   * Marcar «hasta aquí ya enviado» por la hora no vale: el 16/12 hubo cinco
+   * anotaciones en el mismo segundo, y dos en el mismo milisegundo se pisan.
+   * Con un número no hay empate posible.
+   */
+  n?: number;
+  /**
+   * Qué versión de la app escribió esta línea.
+   *
+   * Nace del 16/12/2026. Hubo una congelación real —el agente no podía ni
+   * tocar la pantalla— y el detector no escribió nada. Quedaban dos
+   * explicaciones incompatibles: que el hilo siguiera vivo (y entonces no
+   * era un atasco) o que el móvil llevara un paquete viejo sin detector. No
+   * se pudo distinguir, porque el diario no decía de qué versión salía cada
+   * línea. Una tarde entera de deducción por un dato de seis caracteres.
+   */
+  v?: string;
 }
 
 /**
@@ -95,6 +126,8 @@ export function anotar(tipo: TipoAnotacion, texto: string): void {
       tipo,
       texto: limpiar(String(texto)),
       donde: typeof location === 'undefined' ? undefined : location.pathname,
+      v: APP_VERSION,
+      n: siguienteNumero(enMemoria),
     });
     // Se tiran las más viejas: con el avión en puerta importa lo de ahora.
     if (enMemoria.length > TOPE * 2) enMemoria = enMemoria.slice(-TOPE);
@@ -134,6 +167,7 @@ export const leerDiario = (): Anotacion[] => {
 
 export const borrarDiario = (): void => {
   enMemoria = null;
+  contador = null;
   if (relojVolcado) { clearTimeout(relojVolcado); relojVolcado = null; }
   try { localStorage.removeItem(CLAVE); } catch { /* da igual */ }
 };
@@ -162,9 +196,65 @@ export function diarioComoTexto(): string {
       + `${dd(d.getHours())}:${dd(d.getMinutes())}:${dd(d.getSeconds())}`;
   };
 
-  return xs
-    .map((a) => `${local(a.t)} [${a.tipo}]${a.donde ? ` ${a.donde}` : ''} — ${a.texto}`)
-    .join('\n');
+  /*
+   * La versión se escribe sólo CUANDO CAMBIA.
+   *
+   * Ponerla en las cuatrocientas líneas no se lee; ponerla en ninguna fue el
+   * error del 16/12. Así marca justo el punto donde el móvil cambió de
+   * paquete, que es la pregunta que de verdad se hace uno al leer esto.
+   */
+  const SIN_MIRAR = Symbol('aún no se ha visto ninguna');
+  let ultimaVersion: string | undefined | symbol = SIN_MIRAR;
+  const lineas: string[] = [];
+  for (const a of xs) {
+    if (a.v !== ultimaVersion) {
+      lineas.push(a.v ? `--- v${a.v} ---` : '--- versión sin registrar (paquete anterior al 17/12) ---');
+      ultimaVersion = a.v;
+    }
+    lineas.push(`${local(a.t)} [${a.tipo}]${a.donde ? ` ${a.donde}` : ''} — ${a.texto}`);
+  }
+  return lineas.join('\n');
+}
+
+/**
+ * Qué trae de nuevo el diario desde el último reporte.
+ *
+ * Sin esto el contador miente: el diario no se poda, así que la congelación
+ * del 09/12 viajaba en todos los envíos y cada reporte parecía traer una
+ * congelación nueva. Dos reportes del 16/12 decían «1 congelación» y era la
+ * misma de una semana antes.
+ */
+export interface ResumenDiario {
+  total: number;
+  nuevas: number;
+  bloqueos: number;
+  errores: number;
+  /** Los de siempre, para no perder de vista que están ahí. */
+  bloqueosViejos: number;
+}
+
+export function resumirDiario(): ResumenDiario {
+  const xs = leerDiario();
+  let desde = 0;
+  try { desde = Number(localStorage.getItem(CLAVE_ENVIADO) ?? 0) || 0; } catch { /* da igual */ }
+  const esNueva = (a: Anotacion) => (a.n ?? 0) > desde;
+  const nuevas = xs.filter(esNueva);
+  return {
+    total: xs.length,
+    nuevas: nuevas.length,
+    bloqueos: nuevas.filter((a) => a.tipo === 'bloqueo').length,
+    errores: nuevas.filter((a) => a.tipo === 'error').length,
+    bloqueosViejos: xs.filter((a) => a.tipo === 'bloqueo' && !esNueva(a)).length,
+  };
+}
+
+/** Marca hasta aquí como ya enviado. Se llama cuando el reporte sale bien. */
+export function marcarDiarioEnviado(): void {
+  try {
+    const xs = leerDiario();
+    const tope = xs.reduce((m, a) => Math.max(m, a.n ?? 0), 0);
+    localStorage.setItem(CLAVE_ENVIADO, String(tope));
+  } catch { /* el diario jamás rompe la app */ }
 }
 
 /**

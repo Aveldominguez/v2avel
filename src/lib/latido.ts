@@ -102,12 +102,43 @@ const leer = (): Latido | null => {
  * Se llama UNA vez al arrancar, antes de empezar a latir.
  */
 export function revisarLatidoAnterior(): void {
+  /*
+   * CALLARSE NO ES UNA RESPUESTA.
+   *
+   * Esta función tenía tres salidas mudas: sin dato, hueco corto, o pantalla
+   * apagada. El 16/12/2026 hubo una congelación real —el agente no podía
+   * tocar nada y tuvo que cerrar la app— y aquí no se escribió NADA. El
+   * silencio daba igual para dos explicaciones opuestas: que el hilo
+   * principal siguiera vivo (y entonces el problema es la interfaz tapada,
+   * no un atasco) o que el móvil llevara un paquete sin detector.
+   *
+   * Ahora cada salida deja dicho POR QUÉ. Una línea al arrancar cuesta nada
+   * y convierte el silencio en prueba.
+   */
   const ultimo = leer();
-  if (!ultimo) return;
+  if (!ultimo) {
+    anotar('aviso', 'al arrancar: no había latido anterior (primera vez, diario borrado o paquete sin detector)');
+    return;
+  }
 
   const parado = Date.now() - ultimo.t;
-  if (parado < MUERTE_MINIMA_MS) return;      // cierre normal y reapertura rápida
-  if (!ultimo.visible) return;                // estaba en segundo plano: normal
+  if (parado < MUERTE_MINIMA_MS) {
+    /*
+     * Esta es la línea que habría resuelto el 16/12 en el acto: el hilo
+     * principal llegó vivo hasta el final, así que si la pantalla no
+     * respondía NO fue un atasco del hilo, sino algo tapando los toques.
+     */
+    anotar(
+      'aviso',
+      `al arrancar: el hilo principal seguía vivo hasta hace ${contarTiempo(parado)}`
+        + ' — si la pantalla no respondía, NO fue un atasco del hilo',
+    );
+    return;
+  }
+  if (!ultimo.visible) {
+    anotar('aviso', `al arrancar: la sesión anterior llevaba ${contarTiempo(parado)} en segundo plano (normal)`);
+    return;
+  }
 
   const hora = new Date(ultimo.t).toLocaleTimeString('es-ES', {
     hour: '2-digit', minute: '2-digit', second: '2-digit',

@@ -155,3 +155,47 @@ describe('un hueco de días no se cuenta como congelación medida', () => {
     expect(linea).toContain('no volvió hasta 7 min después');
   });
 });
+
+/*
+ * EL SILENCIO DEL 16/12/2026.
+ *
+ * Ese día la app se quedó sin responder a ningún toque y el agente tuvo que
+ * cerrarla entera. Aquí no se escribió una sola línea, y el silencio
+ * encajaba igual de bien con dos explicaciones opuestas: que el hilo
+ * principal siguiera vivo —y entonces el problema es algo tapando la
+ * interfaz, no un atasco— o que el móvil llevara un paquete sin detector.
+ *
+ * Una línea al arrancar separa las dos.
+ */
+describe('al arrancar siempre dice cómo acabó la sesión anterior', () => {
+  const avisos = () => anotado.filter(a => a.tipo === 'aviso').map(a => a.texto);
+
+  beforeEach(() => { anotado.length = 0; localStorage.clear(); });
+
+  it('si el hilo llegó vivo al final, lo dice y descarta el atasco', () => {
+    ponLatido({ t: Date.now() - 3000, visible: true });
+    revisarLatidoAnterior();
+    expect(avisos().join()).toMatch(/hilo principal seguía vivo/);
+    expect(avisos().join()).toMatch(/NO fue un atasco/);
+    expect(bloqueos()).toHaveLength(0);
+  });
+
+  it('sin latido guardado avisa de que puede no haber detector', () => {
+    revisarLatidoAnterior();
+    expect(avisos().join()).toMatch(/no había latido anterior/);
+    expect(avisos().join()).toMatch(/paquete sin detector/);
+  });
+
+  it('en segundo plano lo dice y no lo llama congelación', () => {
+    ponLatido({ t: Date.now() - 600_000, visible: false });
+    revisarLatidoAnterior();
+    expect(avisos().join()).toMatch(/segundo plano/);
+    expect(bloqueos()).toHaveLength(0);
+  });
+
+  it('una congelación de verdad sigue saliendo como bloqueo', () => {
+    ponLatido({ t: Date.now() - 240_000, visible: true });
+    revisarLatidoAnterior();
+    expect(bloqueos().join()).toMatch(/dejó de responder/);
+  });
+});
