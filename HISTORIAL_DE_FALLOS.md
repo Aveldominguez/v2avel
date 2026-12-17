@@ -611,3 +611,59 @@ novedades. `parseFloat('4.920')` da `4.92`. La versión siguiente a la 4.919 es 
 leyéndose igual en pantalla, justo cuando hace falta distinguirlos para mandar un
 fallo. El test que lo cubría usaba `/v4.85/` contra la versión `'4.850'` y pasaba
 con el recorte y sin él; ahora comprueba la versión entera.
+
+## La pantalla muerta: lo que se ha descartado (18/12/2026)
+
+Reporte del 17/12 22:20, ya con la cabecera nueva: v4.919, iPhone 18.7,
+instalada en la pantalla de inicio, servida por el service worker. Dos
+congelaciones contadas por el agente: una usando el buscador de personal (se
+soltó sola al momento) y otra al elegir la función de un trabajador (no dejó
+añadir a otro hasta pasados un par de minutos).
+
+Descartado con pruebas, no por intuición:
+
+- **Atasco del hilo principal. NO.** A las 15:06, con la pantalla muerta, el
+  pulso siguió latiendo hasta las 15:44:50 y no hubo reinicio hasta las 16:16:50.
+  La app estaba corriendo por debajo. Además, dos renglones del detector nuevo:
+  «el hilo principal seguía vivo hasta hace 0 s» y «hasta hace 2 s».
+- **Página apagada por un diálogo huérfano. NO**, al menos en el caso del
+  buscador: `PersonalSection` no tiene ni un diálogo de Radix, es un acordeón con
+  un `Input` normal. Y el desbloqueador, que mira cada 2 s desde hace semanas, no
+  ha saltado **ni una vez en 319 anotaciones** del 28/11 al 17/12.
+- **El buscador de personal siendo lento. NO.** Medido: 5 ms por pulsación con
+  10.000 empleados. En un iPhone ni multiplicando por cuatro.
+- **El borrador serializándose en cada tecla. NO.** Las fotos se guardan como
+  URL, no incrustadas, así que el borrador es pequeño; y ya va con 800 ms de
+  retardo desde que esto mismo se arregló.
+
+Lo que queda, y encaja con todo: los toques no llegan, o llegan a otro sitio del
+que se toca. La app funciona perfectamente por debajo — por eso NINGÚN detector
+salta: todos comprueban si la app está viva, y lo está.
+
+Dos indicios de peso: la app va instalada en la pantalla de inicio (modo
+standalone en iPhone), y el `index.html` pide dos cosas que iOS ignora,
+`user-scalable=no` y `interactive-widget=resizes-content`. En iPhone el teclado
+se superpone en vez de redimensionar, y un pellizco amplía aunque se pida que no.
+
+### El registrador de toques
+
+`src/lib/registroDeToques.ts`, arrancado en `main.tsx`. Oyentes de `touchstart` y
+`click` en captura y en pasivo, para verlos aunque alguien los pare después y
+sin estorbar al desplazamiento.
+
+Cuatro toques en seis segundos sin un solo `click` = pantalla muerta. Entonces
+apunta, una sola vez por episodio: cuántos toques, si se insistía en el mismo
+sitio, qué elemento había bajo el dedo, si lo que el navegador dice que se tocó
+NO es lo pintado en esas coordenadas, y la geometría de la ventana visible
+(ampliada, corrida, alto con el teclado). Al volver a responder, cuánto duró.
+
+Con eso sólo caben dos respuestas, y cada una lleva a un arreglo distinto:
+
+- **Llegan toques y no hacen nada** → el fallo es de la app.
+- **No llega ni uno** → es el navegador del sistema; el arreglo es otro, y la
+  app al menos puede darse cuenta y avisar en pantalla.
+
+El test encontró un fallo real antes de que saliera: `document.elementFromPoint`
+lanzaba en el entorno de pruebas, y ese oyente corre en CADA toque de la jornada
+antes que nadie. Un diagnosticador que revienta en cada toque sería peor que la
+congelación. Va envuelto.

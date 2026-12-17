@@ -1,8 +1,7 @@
 {
-  "version": "4.919",
+  "version": "4.920",
   "changelog": [
-    "La app se actualiza sola al abrirla. Hasta ahora había que ver el banner de arriba y pulsarlo, y con el avión en puerta nadie lo pulsa: había móviles dando vueltas con paquetes de hace semanas. Ahora, si al abrir hay versión nueva, se la trae y arranca con ella.",
-    "No lo hace nunca con una escala abierta en pantalla, ni con la app ya abierta, ni sin llegar al servidor, y sólo lo intenta UNA vez por versión: si no entra, se rinde y deja el banner de siempre. Tampoco borra la copia que permite trabajar sin cobertura.",
-    "La versión se pinta entera. Antes se recortaba y la 4.920 habría salido como «4.92», que se lee igual que otra versión distinta; a la hora de mandar un fallo eso impide saber de qué paquete viene."
+    "La app ya apunta si los toques llegan a la pantalla. Cuando se queda muerta y no responde a nada, hasta ahora no quedaba ni rastro: ni el vigilante de atascos ni el desbloqueador saltaban, porque la app por debajo sigue funcionando perfectamente. Ahora, si das cuatro toques en seis segundos y no reacciona nada, queda escrito qué había bajo el dedo, si insistías en el mismo sitio, si el toque aterrizó donde no era y cómo estaba la ventana (ampliada, corrida, con el teclado abierto). Y cuando vuelve a responder, cuánto estuvo muerta.",
+    "Eso distingue las dos únicas explicaciones que quedan: si los toques llegan y no hacen nada, el fallo es de la app; si no llega ni uno, es el navegador del iPhone y el arreglo es otro. Hasta ahora no había forma de saber cuál de las dos era."
   ]
 }

@@ -7,6 +7,7 @@ import { pruneDrafts } from "./lib/turnaroundDraft";
 import { aplicarClasesTema, igualarTemaDeLaCasa } from "./lib/theme";
 import { engancharDiario } from "./lib/diario";
 import { vigilarPantallaApagada } from "./lib/desbloquear";
+import { vigilarToques } from "./lib/registroDeToques";
 import { vigilarSubidasAtascadas } from "./lib/uploadTracker";
 import { latir, revisarLatidoAnterior } from "./lib/latido";
 import { anotar } from "./lib/diario";
@@ -19,6 +20,11 @@ engancharDiario();
 // apagada sin ningún diálogo abierto, se vuelve a encender sola.
 // Ver src/lib/desbloquear.ts.
 vigilarPantallaApagada();
+
+// Si los toques llegan y no pasa nada, queda apuntado con lo que había bajo el
+// dedo. Es lo único que no se había mirado nunca de la pantalla muerta.
+// Ver src/lib/registroDeToques.ts.
+vigilarToques();
 
 // El pulso: deja constancia de que la app seguía viva. Si muere del todo, el
 // vigilante de congelaciones no llega a avisar nunca porque no vuelve a
