@@ -1,8 +1,8 @@
 // Auto-incremented on each publish (+0.1 per release)
-export const APP_VERSION = '4.920';
+export const APP_VERSION = '4.921';
 
 // Changelog for the current version — update this with each meaningful change
 export const APP_CHANGELOG: string[] = [
-  "La app ya apunta si los toques llegan a la pantalla. Cuando se queda muerta y no responde a nada, hasta ahora no quedaba ni rastro: ni el vigilante de atascos ni el desbloqueador saltaban, porque la app por debajo sigue funcionando perfectamente. Ahora, si das cuatro toques en seis segundos y no reacciona nada, queda escrito qué había bajo el dedo, si insistías en el mismo sitio, si el toque aterrizó donde no era y cómo estaba la ventana (ampliada, corrida, con el teclado abierto). Y cuando vuelve a responder, cuánto estuvo muerta.",
-  "Eso distingue las dos únicas explicaciones que quedan: si los toques llegan y no hacen nada, el fallo es de la app; si no llega ni uno, es el navegador del iPhone y el arreglo es otro. Hasta ahora no había forma de saber cuál de las dos era.",
+  "El desbloqueador de pantalla ahora apunta también cuando decide NO actuar, y qué vio. Lleva semanas vigilando cada dos segundos y no ha saltado ni una vez, con cuatro pantallas muertas por medio: o el fallo no es ése, o estaba desarmado y no había forma de saberlo. Su silencio no distinguía entre las dos cosas.",
+  "El sospechoso concreto: la librería de ventanas deja a veces un envoltorio vacío colgando en la página, y uno solo basta para que el desbloqueador se calle toda la jornada. Si eso pasa con la pantalla apagada, ahora queda escrito como fallo. Si lo que la sostiene es un diálogo abierto de verdad y dura más de medio minuto, queda como aviso, que no cuenta como congelación. Y con la pantalla bien sigue sin apuntar nada: a partir de ahora el silencio significa una sola cosa.",
 ];

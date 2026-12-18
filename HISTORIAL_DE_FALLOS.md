@@ -667,3 +667,49 @@ El test encontró un fallo real antes de que saliera: `document.elementFromPoint
 lanzaba en el entorno de pruebas, y ese oyente corre en CADA toque de la jornada
 antes que nadie. Un diagnosticador que revienta en cada toque sería peor que la
 congelación. Va envuelto.
+
+## El desbloqueador que nunca saltó (18/12/2026)
+
+`desbloquear.ts` lleva desde finales de noviembre mirando la pantalla cada dos
+segundos. En 319 anotaciones del diario, del 28/11 al 17/12, **no ha saltado ni
+una sola vez**, y por medio hubo al menos cuatro pantallas muertas (04/12,
+09/12, y las dos del 17/12 a las 13:52 y 15:06). Cero «se ha vuelto a
+encender».
+
+Eso sólo admite dos lecturas, y su silencio no las distinguía:
+
+1. el fallo no es el apagado de la página, o
+2. el vigilante está desarmado.
+
+**El sospechoso de la segunda.** Entre las señales de «hay algo abierto» que lo
+hacen abstenerse estaba `[data-radix-popper-content-wrapper]`, que es el
+*envoltorio* de los flotantes, no su contenido. Radix lo deja puesto después de
+cerrar. Un solo envoltorio olvidado en el árbol basta para que el vigilante se
+calle durante toda la jornada, en todas las escalas, sin dejar rastro.
+
+**El cambio.** Ya no se calla al abstenerse:
+
+| Qué sostiene el apagado | Tras | Se apunta como |
+|---|---|---|
+| Sólo un envoltorio, sin nada abierto dentro | 6 s | `bloqueo` — vigilante desarmado |
+| Un diálogo/menú/desplegable abierto de verdad | 30 s | `aviso` — no cuenta como congelación |
+| Nada (actúa y enciende) | 4 s | `bloqueo` — «se ha vuelto a encender» |
+| La página está bien | — | nada |
+
+El apunte lleva cómo estaba apagada (sin ratón / sin desplazamiento / INERTE /
+oculta), qué la sostiene y cuántos hay, porque un envoltorio y seis no son lo
+mismo. Una vez por episodio, no cada dos segundos: el diario viaja entero en el
+reporte de fallo y repetirlo cada tick enterraría todo lo demás.
+
+Los dos topes son distintos a propósito. Seis segundos con un envoltorio vacío
+ya no es una animación a medias. Pero mirar un «¿eliminar?» treinta segundos es
+raro y posible, así que ése va como aviso y no infla el contador de
+congelaciones.
+
+Deliberadamente **no** se amplió lo que el vigilante arregla. Quitar el
+envoltorio de la lista de señales lo armaría, sí, y también le daría permiso
+para encender la página por debajo de un flotante legítimo. Primero saber si
+ese caso ocurre; después decidir.
+
+A partir de ahora, que este vigilante no diga nada significa una sola cosa: que
+no había nada apagado.
