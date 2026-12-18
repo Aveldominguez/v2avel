@@ -1,7 +1,8 @@
 // Auto-incremented on each publish (+0.1 per release)
-export const APP_VERSION = '4.929';
+export const APP_VERSION = '4.930';
 
 // Changelog for the current version — update this with each meaningful change
 export const APP_CHANGELOG: string[] = [
-  "El número de versión ya no sube solo. Hasta ahora, con el servidor de desarrollo abierto, cada fichero que se guardaba subía la versión en uno: ayer se publicó la 4.928 cuando lo trabajado era la 4.923, y las versiones 4.924 a 4.927 no han existido nunca. Eso importa desde que la versión va sellada en el diario y se lee en cada reporte de fallo: con saltos sin explicación, ver un móvil en la 4.921 y otro en la 4.928 no dice si se ha perdido algo por el camino. A partir de ahora la versión sube en un solo sitio y porque alguien decide publicar.",
+  "Al A321 de Wizz Air le faltaba el compartimiento 2. El A321 lleva la bodega delantera partida en dos compartimientos, el 1 y el 2, y en la app sólo estaba el 1: las bodegas 21, 22 y 23 no se podían anotar en ninguna parte. Ya están. Se ha comprobado con la ficha del XLR de la propia Wizz, que es el mismo avión y sí lo tenía, y con las de TAP, ITA, Transavia y Eurowings.",
+  "El A320 de Wizz se queda como estaba: ése no tiene compartimiento 2 de verdad, su bodega delantera es una sola.",
 ];

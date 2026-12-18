@@ -301,6 +301,26 @@ export const WIZZ_A321_COMPARTMENTS: CompartmentDefinition[] = [
       { id: createHoldId('WIZZ', 'a321-12'), label: 'Bodega 12' },
     ],
   },
+  /*
+   * Reportado por un supervisor el 19/12/2026: varios A321 de Wizz Air
+   * trabajados el día anterior y el compartimiento 2 no estaba, así que sus
+   * bodegas no se podían anotar en ninguna parte.
+   *
+   * Faltaba, sin más. El A321 lleva la bodega delantera partida en dos
+   * compartimientos —el 1 y el 2—, y aquí sólo estaba el 1. Se ve en la ficha
+   * del XLR de la propia Wizz, que es el mismo avión y sí lo tiene con las
+   * mismas tres posiciones; y en las de TAP, ITA, Transavia y Eurowings.
+   */
+  {
+    id: 'wizz-a321-comp2',
+    airline: 'WIZZ',
+    compartmentName: 'COMPARTIMIENTO 2',
+    holds: [
+      { id: createHoldId('WIZZ', 'a321-21'), label: 'Bodega 21' },
+      { id: createHoldId('WIZZ', 'a321-22'), label: 'Bodega 22' },
+      { id: createHoldId('WIZZ', 'a321-23'), label: 'Bodega 23' },
+    ],
+  },
   {
     id: 'wizz-a321-comp3',
     airline: 'WIZZ',
