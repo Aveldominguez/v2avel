@@ -927,3 +927,30 @@ justo lo que la reescritura del guardado por campos tiene que dar por
 supuesto, no tratar como excepción. Las consultas a ARION (el parking) siguen
 mirando `navigator.onLine` a propósito: no bloquean al usuario y la petición
 es su propia prueba.
+
+### Y lo que no ha entrado ni una vez: la puerta alternativa
+
+La app tiene una segunda puerta montada para exactamente este bloqueo
+(`api.devavel.com:8443`, verificada el 20/11/2026), y el usuario tiene el
+permiso concedido: `v2avel.puerta.permiso = "si"` en su móvil.
+
+**En todo el diario hay cero anotaciones `[puerta]`.** En 48 cortes repartidos
+en seis días no se cambió nunca.
+
+La causa está en la primera línea útil de `revisar()`, en
+`src/components/PuertaVigilante.tsx`:
+
+```ts
+if (dentroDeUnaEscala()) return;
+```
+
+Estando en `/turnaround/*` el vigilante ni siquiera mira. Y **44 de los 48
+cortes empezaron dentro de una escala** — los otros 4, en `/rampa`. El agente
+se pasa la jornada dentro de una escala, que es justo cuando los cortes le
+duelen, así que la condición apaga la función entera precisamente cuando hace
+falta.
+
+La regla de fondo es buena: recargar la app en mitad de un turnaround es
+inaceptable, y ya se vivió el 30/11/2026. El error es haberla escrito como «no
+mirar» en vez de como «no recargar todavía»: se puede decidir dentro de la
+escala y aplicar el cambio al salir. Pendiente de decidir.
