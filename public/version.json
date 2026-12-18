@@ -1,7 +1,7 @@
 {
-  "version": "4.922",
+  "version": "4.928",
   "changelog": [
-    "Arreglada la escala que se duplicaba al crearla sin cobertura. Pasaba así: al guardar una escala nueva, el móvil mandaba la escala sin identificador y dejaba que el servidor inventara uno. Si la conexión se cortaba justo después, la escala YA había entrado en el servidor, pero el móvil lo daba por fallido y la reintentaba; como volvía a ir sin identificador, el servidor inventaba otro y nacía una segunda escala. Por eso aparecían dos del mismo vuelo con unos segundos de diferencia, una de ellas vacía.",
-    "Ahora la escala viaja con su identificador desde el primer intento, así que un reintento choca con la que ya existe en vez de crear otra. Y ese choque ya no se confunde con un fallo de red: antes se reintentaba diez veces, declaraba el servidor caído estando bien, y al final tiraba el envío sin marcar la escala como subida, con lo cual el rescatador la volvía a encolar sin parar."
+    "Ya no hace falta teclear el número de vuelo para empezar una escala. En Nueva Escala hay un botón, «Elegir del listado», que abre las llegadas de la jornada. Se abre por hora de llegada pero empezando por el avión que viene ahora: lo que está por llegar arriba y en orden, y debajo lo ya llegado, de lo más reciente hacia atrás. Un vuelo que aterrizó hace menos de tres cuartos de hora sigue contando como de ahora, porque la escala se empieza con el avión ya en puerta.",
+    "Cada línea trae la hora, el vuelo, el origen, el avión, la matrícula, el puesto y el vuelo de salida. La hora es la estimada, que es a la que el avión llega de verdad; cuando se aparta un cuarto de hora o más de la de pizarra, aparece también la programada debajo. Al elegir un vuelo se rellena todo solo, igual que si lo hubieras escrito. Se busca por vuelo, matrícula, puesto u origen, marca los vuelos de los que ya tienes escala abierta, y la lista queda guardada en el móvil: sin cobertura sigue saliendo la última buena, diciendo de qué hora es."
   ]
 }

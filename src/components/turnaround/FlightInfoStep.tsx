@@ -24,6 +24,8 @@ import { matchAirlineByArionName, matchAirlineByFlightNumber, esAviacionPrivada 
 import { resolveAircraftModel } from '@/utils/aircraftTypeMatch';
 import { puedeContinuar, tieneNumeroReal } from '@/utils/escalaStart';
 import { supabase } from '@/integrations/supabase/client';
+import { SelectorDeEscalas } from './SelectorDeEscalas';
+import type { EscalaDelDia } from '@/utils/escalasDelDia';
 
 
 
@@ -67,6 +69,8 @@ interface FlightInfoStepProps {
 
 
 
+  /** Vuelos de los que ya hay escala abierta, para avisar antes de repetirla. */
+  vuelosConEscala?: string[];
   isEditing?: boolean;
   onContinue: () => void;
   onCancel: () => void;
@@ -107,6 +111,7 @@ export const FlightInfoStep: React.FC<FlightInfoStepProps> = ({
   setScheduledStd,
   scheduledEtd,
   setScheduledEtd,
+  vuelosConEscala,
   isEditing = false,
 
   onContinue,
@@ -496,6 +501,37 @@ export const FlightInfoStep: React.FC<FlightInfoStepProps> = ({
     setAircraftModel(newModels.length === 1 ? newModels[0].model : '');
   };
 
+  /**
+   * La escala elegida del listado del día.
+   *
+   * Sólo se ponen la aerolínea y los dos números de vuelo. Todo lo demás
+   * —puesto, modelo, matrícula, horas— lo rellena el mismo efecto de siempre
+   * en cuanto ve el número; es el camino que lleva meses funcionando y no
+   * tiene sentido duplicarlo aquí con otra copia de las mismas reglas.
+   *
+   * La aerolínea va PRIMERO porque de ella depende el prefijo del campo de
+   * vuelo: al revés, el número entraría con el prefijo de la compañía anterior.
+   */
+  const elegirDelListado = (escala: EscalaDelDia) => {
+    const compania =
+      matchAirlineByArionName(escala.aerolinea ?? '', airlinesConCodigo)
+      ?? matchAirlineByFlightNumber(escala.vuelo, airlinesConCodigo);
+
+    if (compania?.code) {
+      setAirline(compania.code as AirlineCode);
+      const modelos = getModelsForAirline(compania.code as AirlineCode);
+      if (modelos.length === 1) setAircraftModel(modelos[0].model);
+    }
+    setFlightNumber(escala.vuelo);
+    if (escala.vueloSalida) setDepartureFlightNumber(escala.vueloSalida);
+
+    if (escala.yaTieneEscala) {
+      toast.warning(`Ya tienes una escala del ${escala.vuelo}`, {
+        description: 'Míralo antes de crear otra, no vaya a quedar repetida.',
+      });
+    }
+  };
+
   const handleFlightNumberChange = (value: string) => {
     if (isPrefixedMode) {
       // Only allow digits after the prefix
@@ -533,6 +569,15 @@ export const FlightInfoStep: React.FC<FlightInfoStepProps> = ({
           </div>
         </CardHeader>
         <CardContent className="space-y-5">
+          {/* Elegir la escala de la lista del día, en vez de teclear el vuelo */}
+          {!isEditing && (
+            <SelectorDeEscalas
+              date={date}
+              vuelosConEscala={vuelosConEscala}
+              onElegir={elegirDelListado}
+            />
+          )}
+
           {/* Airline — FIRST */}
           <div className="space-y-2">
             <Label className="text-xs uppercase tracking-wide text-muted-foreground">
