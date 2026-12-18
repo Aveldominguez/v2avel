@@ -46,40 +46,42 @@ function writeVersionFiles(version: string, source: string, changelog: string[])
   fs.writeFileSync(VERSION_JSON_FILE, `${JSON.stringify({ version, changelog }, null, 2)}\n`, 'utf-8');
 }
 
-function syncVersionFiles(increment: boolean) {
-  const { source, version, major, minor, changelog } = readVersionSource();
-  // Each increment bumps the minor by 1 (v3.0 → v3.1 → v3.2 ...)
-  const nextVersion = increment ? `${major}.${minor + 1}` : version;
-  writeVersionFiles(nextVersion, source, changelog);
+/**
+ * Deja `public/version.json` igual que `src/config/version.ts`. NO sube la
+ * versión: eso lo hace `npm run version:subir`, a propósito, al publicar.
+ */
+function syncVersionFiles() {
+  const { source, version, changelog } = readVersionSource();
+  writeVersionFiles(version, source, changelog);
 }
 
+/*
+ * El número de versión NO sube solo.
+ *
+ * Hasta el 18/12/2026 este complemento vigilaba `src/` con el servidor de
+ * desarrollo arrancado y subía la versión en uno con CADA fichero guardado.
+ * Ese mismo día, una sesión de pruebas en el navegador con cinco retoques
+ * encima publicó la 4.928 cuando lo trabajado era la 4.923: las versiones
+ * 4.924 a 4.927 no han existido nunca.
+ *
+ * Y eso ya no es cosmético. La versión va sellada en el diario y se lee en
+ * cada reporte de fallo: con saltos sin explicación, ver un móvil en la 4.921
+ * y otro en la 4.928 no dice si se ha perdido algo por el camino o si es que
+ * alguien tenía abierto el servidor de pruebas. Además inflaba el número con
+ * trabajo a medias, que es justo lo que no se quiere numerar.
+ *
+ * Ahora la versión sube en un solo sitio y por voluntad de alguien:
+ *
+ *     npm run version:subir
+ *
+ * Aquí sólo se copia a `public/version.json`, que es de donde la leen los
+ * móviles para saber que hay actualización.
+ */
 function syncAppVersion() {
-  const trackedRoot = path.resolve(__dirname, 'src');
-  const ignoredFiles = new Set([VERSION_FILE, VERSION_JSON_FILE]);
-  let syncTimer: ReturnType<typeof setTimeout> | null = null;
-
-  const scheduleIncrement = () => {
-    if (syncTimer) clearTimeout(syncTimer);
-    syncTimer = setTimeout(() => {
-      syncVersionFiles(true);
-    }, 200);
-  };
-
   return {
     name: 'sync-app-version',
     buildStart() {
-      syncVersionFiles(false);
-    },
-    configureServer(server: import('vite').ViteDevServer) {
-      const handleTrackedChange = (file: string) => {
-        const resolvedFile = path.resolve(file);
-        if (ignoredFiles.has(resolvedFile) || !resolvedFile.startsWith(trackedRoot)) return;
-        scheduleIncrement();
-      };
-
-      server.watcher.on('add', handleTrackedChange);
-      server.watcher.on('change', handleTrackedChange);
-      server.watcher.on('unlink', handleTrackedChange);
+      syncVersionFiles();
     },
   };
 }

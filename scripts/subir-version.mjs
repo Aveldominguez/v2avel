@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 /**
- * Sube la versión de la app antes de publicar.
+ * Sube la versión de la app antes de publicar. ES EL ÚNICO SITIO QUE LA SUBE.
  *
- * Hace falta porque el incremento automático SÓLO funciona en modo
- * desarrollo, mientras se edita con el servidor local arrancado. Quien
- * trabaja editando ficheros y compilando —o la máquina que despliega— nunca
- * lo dispara, y entonces la app se publica sin avisar a nadie de que hay
- * versión nueva. Pasó con quince cambios seguidos.
+ * Antes el servidor de desarrollo también la subía solo, con cada fichero
+ * guardado. Daba dos problemas opuestos: quien trabaja editando y compilando
+ * —o la máquina que despliega— nunca lo disparaba y la app se publicaba sin
+ * avisar de que había versión nueva (pasó con quince cambios seguidos); y
+ * quien sí tenía el servidor abierto inflaba el número con trabajo a medias
+ * (el 18/12/2026 se publicó la 4.928 habiendo trabajado la 4.923).
  *
- *   node scripts/subir-version.mjs
+ * Ahora la versión sube cuando alguien decide publicar, y sólo entonces:
+ *
+ *   npm run version:subir
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 
