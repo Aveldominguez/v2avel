@@ -860,3 +860,70 @@ primer día eran eso, y enterraban las dos que sí eran el fallo. Los
 desplazamientos ya no cuentan (`ARRASTRE_MINIMO_PX`). Los «volvió a responder
 tras N s muerta» de ese primer día no valen como duraciones: se medían hasta
 el siguiente `click` en cualquier sitio, y por eso hay uno de 1.572 segundos.
+
+## Los cortes de red de la tarde (18/12/2026)
+
+El diario del 18/12 trae 31 transiciones de red. Puestas en orden:
+
+| Día | Cortes | Tiempo total sin servidor | El más largo |
+|---|---:|---:|---:|
+| 01/12 | 2 | 9 min | 5 min |
+| 03/12 | 1 | 1 s | 1 s |
+| 04/12 | 3 | 3 min | 1 min |
+| 16/12 | 11 | 41 min | 23 min |
+| 17/12 | 12 | 60 min | 26 min |
+| **18/12** | **14** | **2 h 24 min** | **36 min** |
+
+Va a peor, y deprisa.
+
+### No es cobertura
+
+En las 91 transiciones de red de todo el diario —seis días— **no hay ni una
+sola** que mencione `offline`. Todas son `online → unreachable` y
+`unreachable → online`. `offline` es lo que se apunta cuando el móvil se queda
+sin red; `unreachable` es cuando el móvil tiene red de sobra y el servidor no
+contesta.
+
+O sea: el teléfono nunca perdió cobertura. Lo que no se alcanzaba era
+Supabase. Encaja con el bloqueo conocido de O2 a los rangos de IP que
+comparten Cloudflare y Supabase, no con el fuselaje ni con la saturación de
+las celdas del aeropuerto.
+
+### Lo que convertía el corte en espera
+
+El corte en sí la app lo lleva bien: guarda en el móvil y sube después. El
+problema era cómo decidía si hablar con el servidor.
+
+`useTurnarounds` lo decidía con **`navigator.onLine`**, que sólo sabe si el
+móvil tiene red — y en la rampa eso es que sí casi siempre. Así que durante
+los cortes lanzaba la petición igual, y se quedaba esperando los 15 s del tope
+de guardado antes de rendirse y caer a la cola. **31 veces ese día: casi ocho
+minutos de pantalla parada**, delante del avión, para acabar en un error.
+
+Y lo peor es que la app ya lo sabía: el detector de conectividad lo tenía bien
+visto y lo estaba enseñando en rojo, y el formulario decidía encolar con
+`isBackendReachable()`. Las dos mitades del mismo guardado miraban cosas
+distintas.
+
+Hay un segundo hueco encima: cuando un guardado fallaba, nadie avisaba al
+detector, que sólo se enteraba en su ronda programada — hasta 60 s después si
+la app se creía conectada. En ese minuto caben cuatro esperas de 15 s. El
+18/12 hubo siete seguidas entre las 14:35 y las 14:58.
+
+### El arreglo
+
+Las cuatro puertas de `useTurnarounds` (`createTurnaround`, `updateTurnaround`,
+`getTurnaroundById` y `syncAllToLocal`) pasan de `navigator.onLine` a
+`isBackendReachable()`. El camino local ya estaba escrito y probado justo
+debajo de cada una; lo único que pasaba es que no se llegaba a él. Y los dos
+`catch` de guardado llaman ahora a `reportBackendFailure()`, para que el primer
+fallo de verdad cambie el estado en el acto.
+
+### Lo que no arregla
+
+Nada de esto hace que haya servidor. Si el bloqueo de O2 es la causa, la app
+seguirá trabajando en local dos horas al día y subiendo a ratos — que es
+justo lo que la reescritura del guardado por campos tiene que dar por
+supuesto, no tratar como excepción. Las consultas a ARION (el parking) siguen
+mirando `navigator.onLine` a propósito: no bloquean al usuario y la petición
+es su propia prueba.

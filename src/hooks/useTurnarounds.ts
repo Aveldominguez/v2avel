@@ -3,6 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { Turnaround, TurnaroundTimes, AirlineCode, FieldValue } from '@/types/turnaround';
 import { Json } from '@/integrations/supabase/types';
+import { isBackendReachable, reportBackendFailure } from '@/lib/backendReachability';
 import { localTurnaroundStore, LocalTurnaround, localToTurnaround } from '@/lib/turnaroundLocalStore';
 
 type DbRow = {
@@ -152,7 +153,7 @@ export const useTurnarounds = () => {
 
   /** Background sync of recent (last 2 days) user turnarounds into local store. */
   const syncAllToLocal = useCallback(async () => {
-    if (!user || !navigator.onLine) return;
+    if (!user || !seLlegaAlServidor()) return;
     try {
       const twoDaysAgo = new Date();
       twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
@@ -189,6 +190,27 @@ export const useTurnarounds = () => {
  * Ahí la petición no falla: se queda esperando. Sin tope, el guardado no
  * terminaba nunca y la escala se quedaba sólo en el móvil.
  */
+/**
+ * ¿Merece la pena hablar con el servidor ahora mismo?
+ *
+ * Aquí había `navigator.onLine`, que sólo sabe si el móvil tiene red. En la
+ * rampa eso es casi siempre que sí —hay 5G de sobra— mientras no llega ni una
+ * petición: un bloqueo de rangos de IP, el portal cautivo del wifi del
+ * aeropuerto, o el fuselaje de por medio.
+ *
+ * Lo que costaba: el 18/12/2026 la app estuvo 2 h 24 min sin llegar al
+ * servidor, repartidas en catorce cortes. Como `navigator.onLine` decía que
+ * sí, cada Guardar lanzaba la petición igual y se quedaba esperando los 15 s
+ * del tope antes de rendirse. 31 veces. El agente, delante del avión, pulsaba
+ * Guardar y miraba la pantalla quince segundos para que al final fallara,
+ * cuando la app YA SABÍA que no se llegaba y tenía el camino local escrito y
+ * probado justo debajo.
+ *
+ * `isBackendReachable()` es lo que mira el formulario para decidir si encola.
+ * Mirando cosas distintas, las dos mitades del guardado se contradecían.
+ */
+const seLlegaAlServidor = (): boolean => isBackendReachable();
+
 const TOPE_GUARDADO_MS = 15_000;
 
 /** Señal que corta la petición pasado el tope. */
@@ -241,7 +263,7 @@ const señalDeCorte = (): AbortSignal => {
       _localId: localId,
     });
 
-    if (navigator.onLine) {
+    if (seLlegaAlServidor()) {
       try {
         const { data, error } = await supabase
           .from('turnarounds')
@@ -296,6 +318,14 @@ const señalDeCorte = (): AbortSignal => {
          * inventa otro y nace una escala duplicada. Antes el formulario no
          * tenía forma de saberlo: `created` no existe cuando esto revienta.
          */
+        /*
+         * Y se avisa al detector de conexión en el acto. Antes no se le decía
+         * nada: el estado sólo cambiaba en la siguiente ronda programada, que
+         * con la app dándose por conectada tarda hasta 60 s. En ese hueco el
+         * agente volvía a pulsar Guardar y volvía a esperar los 15 s del tope.
+         * El 18/12 pasó siete veces seguidas entre las 14:35 y las 14:58.
+         */
+        reportBackendFailure();
         console.warn('[turnarounds] create: el servidor no confirmó', err);
         throw new FalloAlCrear(localId, err);
       }
@@ -345,7 +375,7 @@ const señalDeCorte = (): AbortSignal => {
       _pendingSync: true,
     });
 
-    if (navigator.onLine) {
+    if (seLlegaAlServidor()) {
       try {
         const { data, error } = await supabase
           .from('turnarounds')
@@ -367,6 +397,14 @@ const señalDeCorte = (): AbortSignal => {
       } catch (err) {
         // Ver el comentario de createTurnaround: no se da por guardado algo
         // que el servidor no ha confirmado.
+        /*
+         * Y se avisa al detector de conexión en el acto. Antes no se le decía
+         * nada: el estado sólo cambiaba en la siguiente ronda programada, que
+         * con la app dándose por conectada tarda hasta 60 s. En ese hueco el
+         * agente volvía a pulsar Guardar y volvía a esperar los 15 s del tope.
+         * El 18/12 pasó siete veces seguidas entre las 14:35 y las 14:58.
+         */
+        reportBackendFailure();
         console.warn('[turnarounds] update: el servidor no confirmó', err);
         throw err;
       }
@@ -409,7 +447,7 @@ const señalDeCorte = (): AbortSignal => {
 
     const local = localTurnaroundStore.get(user.id, id);
 
-    if (navigator.onLine) {
+    if (seLlegaAlServidor()) {
       try {
         const { data, error } = await supabase
           .from('turnarounds')

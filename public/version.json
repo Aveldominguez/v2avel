@@ -1,7 +1,7 @@
 {
-  "version": "4.931",
+  "version": "4.932",
   "changelog": [
-    "Encontrada la pantalla que se ve entera y no responde a ningún toque. El 18/12 a las 15:41 la ventana del navegador midió -62 píxeles de alto: con eso no hay superficie donde aterrice un dedo, el toque no llega a ningún sitio y la app se queda con el último dibujo en pantalla, perfecta y muerta. No era la app colgada: el hilo seguía vivo. Ahora se detecta y se empuja al navegador a rehacer la ventana en vez de tener que cerrar la app.",
-    "El registro de toques dejaba por muerta la pantalla cada vez que se desplazaba la lista de bodegas o las fotos: 19 de las 21 anotaciones del primer día eran eso. Los arrastres ya no cuentan."
+    "Guardar ya no se queda quince segundos pensando cuando no hay servidor. La app sabía de sobra que no se llegaba —lo enseña en el aviso rojo— pero el guardado lo intentaba igual porque sólo miraba si el móvil tenía red, y en la rampa red hay casi siempre; lo que no hay es respuesta. Ahora, cuando no se llega, la escala se guarda en el móvil al instante y sube sola en cuanto vuelve el servidor.",
+    "Y en cuanto un guardado falla de verdad, la app se entera en el acto en vez de tardar hasta un minuto en darse cuenta. Antes, en ese minuto, cabían cuatro esperas más."
   ]
 }
