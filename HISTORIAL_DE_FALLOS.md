@@ -784,3 +784,79 @@ que ya están. Y tampoco reconcilia: si el INSERT entró y la respuesta se perdi
 la fila del servidor se queda con lo que llevaba en ese momento y el móvil
 no le vuelve a mandar lo suyo salvo que el operario guarde otra vez. Con el
 reparto por campos que viene, eso cambia de raíz.
+
+## La ventana de -62 píxeles (18/12/2026)
+
+Cuatro episodios de «la app no responde a ningún toque» investigados y
+descartados uno a uno a lo largo de diciembre. El 18/12, con el registrador de
+toques en la calle por primera vez (v4.921, publicada esa mañana a las 09:32),
+el diario trajo por fin la línea que faltaba:
+
+```
+18/12 15:41:50 [bloqueo] /turnaround/fb6ba5aa — los toques SÍ llegan pero no
+hacen nada — 4 toques en 4 s sin que la pantalla reaccione; por distintos
+sitios; debajo del dedo: nada; ventana -62px de -62px
+18/12 15:42:12 [bloqueo] /rampa — ... debajo del dedo: nada; ventana -62px de -62px
+18/12 15:42:31 [aviso] / — app arrancada
+18/12 15:42:31 [aviso] / — al arrancar: el hilo principal seguía vivo hasta
+hace 2 s — si la pantalla no respondía, NO fue un atasco del hilo
+```
+
+De las 417 anotaciones del envío, **sólo esas dos** tenían un alto de ventana
+negativo, y las dos caen en el minuto exacto de la captura que mandó el
+usuario (15:41, con «Guardado 15:24» en la cabecera: diecisiete minutos sin
+poder guardar).
+
+### Qué era
+
+`window.innerHeight` lo da el navegador. La app no lo usa para maquetar en
+ningún sitio — se comprobó: sólo aparece en `WeatherWidget` para saber si el
+teclado está abierto y en el propio registrador, y no hay ninguna variable CSS
+de alto alimentada desde JavaScript. Así que el -62 es de WebKit, no nuestro.
+
+Con la ventana a -62px no queda superficie: `elementFromPoint` devuelve null
+—de ahí el «debajo del dedo: nada»—, el toque no aterriza en ningún elemento y
+el navegador no llega a lanzar el `click`. Lo que se ve en pantalla es el
+último fotograma pintado, intacto. **La app no está colgada: está sin
+ventana.** El pulso lo confirma por el otro lado al arrancar: el hilo
+principal seguía vivo.
+
+Contexto del momento: había una llamada en curso (6:53 en la isla dinámica de
+la captura) y la app está instalada en la pantalla de inicio, donde iOS ignora
+las dos cosas que pide el `index.html` (`user-scalable=no` e
+`interactive-widget=resizes-content`).
+
+### Qué se descartó, y con qué
+
+| Sospecha | Cómo se descartó |
+|---|---|
+| Atasco del hilo principal | El latido siguió latiendo toda la congelación |
+| Diálogo huérfano de Radix que apaga la página | Cero abstenciones del desbloqueador en las 417 anotaciones |
+| El buscador de personal | 5 ms por tecla con 10.000 empleados |
+| Los toques no llegan al navegador | Llegan: el registrador los contó |
+
+### El arreglo
+
+`src/lib/ventanaRota.ts`. Mira el tamaño cada segundo —y en cada `resize`,
+`pageshow` y cambio de visibilidad— y cuando el alto o el ancho es cero o
+menos, lo apunta y empuja a WebKit a rehacer la ventana: suelta el foco (es lo
+que retira el teclado), sube del todo, toca la etiqueta `viewport` y la
+devuelve, y pide una maquetación de verdad. Como mucho un empujón cada diez
+segundos. Una ventana de alto cero o negativo es imposible en una ventana
+sana, así que no hay falso positivo que pueda estorbar a nadie trabajando.
+
+### Lo que no arregla
+
+Queda un segundo sabor de congelación sin explicar: el del 18/12 a las 18:30,
+con otro cierre a mano, el hilo igualmente vivo y la ventana en sus 894px
+normales. Ese sigue abierto.
+
+### De paso: el registrador mentía 19 veces de 21
+
+El criterio era «cuatro toques en seis segundos sin que salga un `click`». Un
+arrastre no lanza `click`: desplazar la lista de bodegas o las fotos cuatro
+veces seguidas contaba como pantalla muerta. 19 de las 21 anotaciones del
+primer día eran eso, y enterraban las dos que sí eran el fallo. Los
+desplazamientos ya no cuentan (`ARRASTRE_MINIMO_PX`). Los «volvió a responder
+tras N s muerta» de ese primer día no valen como duraciones: se medían hasta
+el siguiente `click` en cualquier sitio, y por eso hay uno de 1.572 segundos.

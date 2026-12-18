@@ -3,6 +3,7 @@ import {
   pantallaMuerta, toquesRecientes, mismoSitio, hayDesajuste, describir,
   leerVentana, describirVentana, vigilarToques,
   TOQUES_MINIMOS, VENTANA_MS, type Toque,
+  intentosDePulsar, ARRASTRE_MINIMO_PX,
 } from './registroDeToques';
 import { borrarDiario, diarioComoTexto } from './diario';
 
@@ -175,5 +176,44 @@ describe('lo que acaba en el diario', () => {
     parar();
     for (let i = 0; i < 8; i++) tocar();
     expect(diarioComoTexto()).not.toMatch(/los toques SÍ llegan/);
+  });
+});
+
+
+/**
+ * El primer día en la calle, 18/12/2026: 21 anotaciones de pantalla muerta y
+ * sólo dos eran el fallo. Las otras 19 eran el dedo desplazando la lista de
+ * bodegas o las fotos: un arrastre no lanza `click`, así que contaba como
+ * pantalla muerta. Con ese ruido dentro, el diario no sirve para nada.
+ */
+describe('los desplazamientos no son pantalla muerta', () => {
+  it('cuatro arrastres seguidos no cuentan', () => {
+    const arrastres = serie(4).map((x) => ({ ...x, movido: true }));
+    expect(pantallaMuerta(arrastres, 0, t0 + 4000)).toBe(false);
+  });
+
+  it('cuatro toques de verdad siguen contando', () => {
+    expect(pantallaMuerta(serie(4), 0, t0 + 4000)).toBe(true);
+  });
+
+  it('tres toques y un arrastre se quedan en tres: no llega al mínimo', () => {
+    const mezcla: Toque[] = [...serie(3), { t: t0 + 3000, x: 100, y: 200, movido: true }];
+    expect(mezcla).toHaveLength(TOQUES_MINIMOS);
+    expect(pantallaMuerta(mezcla, 0, t0 + 3000)).toBe(false);
+  });
+
+  it('intentosDePulsar deja fuera los movidos y conserva el orden', () => {
+    const mezcla: Toque[] = [
+      { t: t0, x: 1, y: 1 },
+      { t: t0 + 1, x: 2, y: 2, movido: true },
+      { t: t0 + 2, x: 3, y: 3 },
+    ];
+    expect(intentosDePulsar(mezcla).map((x) => x.x)).toEqual([1, 3]);
+  });
+
+  it('el umbral de arrastre es menor que el radio de «mismo sitio»', () => {
+    // Si fuera al revés, un temblor normal del dedo contaría como arrastre y
+    // la pantalla muerta de verdad dejaría de apuntarse.
+    expect(ARRASTRE_MINIMO_PX).toBeLessThan(40);
   });
 });

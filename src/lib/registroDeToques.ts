@@ -28,7 +28,12 @@ export interface Toque {
   t: number;
   x: number;
   y: number;
+  /** El dedo se movió: fue un desplazamiento, no un intento de pulsar. */
+  movido?: boolean;
 }
+
+/** Cuánto se puede mover un dedo sin que deje de ser un intento de pulsar. */
+export const ARRASTRE_MINIMO_PX = 12;
 
 /** Cuántos toques seguidos sin respuesta cuentan como pantalla muerta. */
 export const TOQUES_MINIMOS = 4;
@@ -39,19 +44,29 @@ export const VENTANA_MS = 6000;
 export const toquesRecientes = (toques: Toque[], ahora: number): Toque[] =>
   toques.filter((x) => ahora - x.t <= VENTANA_MS);
 
+/** Los toques que de verdad intentaban pulsar algo. */
+export const intentosDePulsar = (toques: Toque[]): Toque[] =>
+  toques.filter((x) => !x.movido);
+
 /**
  * ¿Está la pantalla muerta?
  *
  * Insistir es la señal: nadie toca cuatro veces en seis segundos una pantalla
  * que responde. Y `click` es la prueba de que algo reaccionó — el navegador lo
  * lanza después del toque si el toque llegó a algún sitio.
+ *
+ * Los desplazamientos no cuentan. El primer día con el registrador en la calle
+ * salieron 21 anotaciones y 19 eran eso: cuatro arrastres seguidos por la
+ * lista de bodegas o por las fotos no lanzan ningún `click`, y se contaban
+ * como pantalla muerta. Con el ruido dentro, las dos anotaciones que sí eran
+ * el fallo quedaban enterradas.
  */
 export function pantallaMuerta(
   toques: Toque[],
   ultimoClick: number,
   ahora: number,
 ): boolean {
-  const recientes = toquesRecientes(toques, ahora);
+  const recientes = intentosDePulsar(toquesRecientes(toques, ahora));
   if (recientes.length < TOQUES_MINIMOS) return false;
   // Si ha habido un click desde el primero de esos toques, la pantalla responde.
   return ultimoClick < recientes[0].t;
@@ -159,12 +174,13 @@ export function vigilarToques(ventanaGlobal: Window = window): () => void {
 
     if (muertaDesde || !pantallaMuerta(toques, ultimoClick, ahora)) return;
 
-    muertaDesde = toques[0].t;
+    const intentos = intentosDePulsar(toquesRecientes(toques, ahora));
+    muertaDesde = intentos[0].t;
     const enElPunto = queHayEn(p.clientX, p.clientY);
     const destino = e.target instanceof Element ? e.target : null;
     const trozos = [
-      `${toquesRecientes(toques, ahora).length} toques en ${Math.round((ahora - toques[0].t) / 1000)} s sin que la pantalla reaccione`,
-      mismoSitio(toquesRecientes(toques, ahora)) ? 'insistiendo en el mismo sitio' : 'por distintos sitios',
+      `${intentos.length} toques en ${Math.round((ahora - intentos[0].t) / 1000)} s sin que la pantalla reaccione`,
+      mismoSitio(intentos) ? 'insistiendo en el mismo sitio' : 'por distintos sitios',
       `debajo del dedo: ${describir(enElPunto)}`,
       hayDesajuste(destino, enElPunto)
         ? `DESAJUSTE: el toque fue a ${describir(destino)}, que NO es lo pintado ahí`
@@ -172,6 +188,22 @@ export function vigilarToques(ventanaGlobal: Window = window): () => void {
       describirVentana(leerVentana(ventanaGlobal)),
     ].filter(Boolean);
     anotar('bloqueo', `los toques SÍ llegan pero no hacen nada — ${trozos.join('; ')}`);
+  };
+
+  /**
+   * El dedo se movió. El toque en curso era un desplazamiento, no un intento
+   * de pulsar: deja de contar para la pantalla muerta.
+   */
+  const alMover = (ev: Event) => {
+    const e = ev as TouchEvent;
+    const p = e.touches?.[0] ?? e.changedTouches?.[0];
+    if (!p || !toques.length) return;
+    const ultimo = toques[toques.length - 1];
+    if (ultimo.movido) return;
+    const lejos =
+      Math.abs(p.clientX - ultimo.x) > ARRASTRE_MINIMO_PX ||
+      Math.abs(p.clientY - ultimo.y) > ARRASTRE_MINIMO_PX;
+    if (lejos) ultimo.movido = true;
   };
 
   const alPulsar = () => {
@@ -185,10 +217,12 @@ export function vigilarToques(ventanaGlobal: Window = window): () => void {
 
   const opciones = { capture: true, passive: true } as const;
   document.addEventListener('touchstart', alTocar, opciones);
+  document.addEventListener('touchmove', alMover, opciones);
   document.addEventListener('click', alPulsar, opciones);
 
   return () => {
     document.removeEventListener('touchstart', alTocar, opciones);
+    document.removeEventListener('touchmove', alMover, opciones);
     document.removeEventListener('click', alPulsar, opciones);
   };
 }
