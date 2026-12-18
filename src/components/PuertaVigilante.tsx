@@ -5,6 +5,7 @@ import {
 import { olvidarAccesoGuardado } from '@/hooks/useModuleAccess';
 import { subscribeConnectivity } from '@/lib/backendReachability';
 import { anotar } from '@/lib/diario';
+import { esPendiente, sigueValiendo, type Pendiente } from '@/utils/puertaPendiente';
 
 /**
  * Decide por cuál de los dos caminos sale la app, y lo corrige solo.
@@ -47,12 +48,42 @@ const DESCANSO_MS = 30 * 60_000;
  * un turnaround es justo lo que no se puede hacer: pierde el foco, cierra el
  * teclado, lo manda al principio de la pantalla y, con mala cobertura, deja
  * la app en blanco un buen rato. El cambio de puerta espera a que salga.
+ *
+ * OJO CON LO QUE ESTO SIGNIFICA. Durante mucho tiempo esta comprobación era
+ * la primera línea de `revisar()`, así que dentro de una escala el vigilante
+ * ni siquiera MIRABA. Y el agente se pasa la jornada dentro de una escala:
+ * en el diario del 18/12/2026 hay 48 cortes de servidor repartidos en seis
+ * días y **44 empezaron dentro de una escala**. Resultado: cero cambios de
+ * puerta en toda la vida de la función, con el permiso concedido y la puerta
+ * alternativa montada y probada. La red de seguridad del bloqueo del fútbol
+ * estaba apagada justo cuando hacía falta.
+ *
+ * La regla buena no es «no mirar», es «no recargar todavía»: se decide
+ * dentro de la escala y se aplica al salir.
  */
 const dentroDeUnaEscala = (): boolean =>
   typeof location !== 'undefined' && location.pathname.startsWith('/turnaround/');
 
 const ESPERA_MS = 8000;
 const CADA_MS = 45_000;
+
+/** La decisión tomada dentro de una escala, esperando a que el agente salga. */
+const CLAVE_PENDIENTE = 'v2avel.puerta.pendiente';
+
+const leerPendiente = (): Pendiente | null => {
+  try {
+    const raw = localStorage.getItem(CLAVE_PENDIENTE);
+    if (!raw) return null;
+    const p: unknown = JSON.parse(raw);
+    return esPendiente(p) ? p : null;
+  } catch {
+    return null;
+  }
+};
+
+const olvidarPendiente = () => {
+  try { localStorage.removeItem(CLAVE_PENDIENTE); } catch { /* sin almacén */ }
+};
 
 /**
  * ¿Contesta este servidor? No importa QUÉ conteste —un 401 vale— sino que la
@@ -97,6 +128,24 @@ const cambiarA = (destino: 'normal' | 'alternativa'): void => {
   window.location.reload();
 };
 
+/**
+ * Se ha decidido cambiar. Si hay una escala abierta no se recarga: se apunta
+ * y se aplica en cuanto el agente salga.
+ */
+const decidir = (destino: 'normal' | 'alternativa'): void => {
+  if (!dentroDeUnaEscala()) { cambiarA(destino); return; }
+  const ya = leerPendiente();
+  try {
+    localStorage.setItem(CLAVE_PENDIENTE, JSON.stringify({ destino, cuando: Date.now() }));
+  } catch {
+    return; // Sin poder recordarlo no se promete nada.
+  }
+  // Una sola línea por decisión, no una cada 45 s mientras dure la escala.
+  if (ya?.destino !== destino) {
+    anotar('puerta', `hace falta la puerta ${destino}, pero hay una escala abierta: se cambia al salir`);
+  }
+};
+
 export const PuertaVigilante: React.FC = () => {
   useEffect(() => {
     if (!hayPermiso()) return; // Sin permiso no hay segunda puerta que valorar.
@@ -109,13 +158,11 @@ export const PuertaVigilante: React.FC = () => {
 
     const revisar = async () => {
       if (!vivo || mirando || !puedeCambiar()) return;
-      // Nunca en mitad de una escala. Ya se mirará al salir.
-      if (dentroDeUnaEscala()) return;
       mirando = true;
       try {
         if (usandoAlternativa()) {
           // Volver a casa en cuanto se pueda.
-          if (await contesta(normal)) cambiarA('normal');
+          if (await contesta(normal)) decidir('normal');
           return;
         }
         // En la normal sólo se actúa si la app ya está diciendo que no llega:
@@ -128,9 +175,9 @@ export const PuertaVigilante: React.FC = () => {
          */
         if (await contesta(normal)) return;          // Fue un tropiezo; sigue valiendo.
         await new Promise(r => setTimeout(r, 5000));
-        if (!vivo || dentroDeUnaEscala()) return;
+        if (!vivo) return;
         if (await contesta(normal)) return;          // Se recuperó: no se toca.
-        if (await contesta(PUERTA_ALTERNATIVA.supabase)) cambiarA('alternativa');
+        if (await contesta(PUERTA_ALTERNATIVA.supabase)) decidir('alternativa');
       } finally {
         mirando = false;
       }
@@ -143,10 +190,54 @@ export const PuertaVigilante: React.FC = () => {
       if (!llegaAlServidor) void revisar();
     });
 
+    /*
+     * Aplicar lo decidido en cuanto el agente salga de la escala.
+     *
+     * El vigilante se monta FUERA del router, así que no hay `useLocation`
+     * que avisar. Se mira la dirección cada dos segundos, que es comparar dos
+     * cadenas; el `popstate` del botón de atrás no basta porque la navegación
+     * normal de React Router no lo lanza.
+     */
+    let estabaEnEscala = dentroDeUnaEscala();
+
+    const alSalirDeLaEscala = () => {
+      if (!vivo) return;
+      const ahoraEnEscala = dentroDeUnaEscala();
+      const acabaDeSalir = estabaEnEscala && !ahoraEnEscala;
+      estabaEnEscala = ahoraEnEscala;
+      if (ahoraEnEscala) return;
+
+      const p = leerPendiente();
+      if (!p) return;
+      if (!sigueValiendo(p)) {
+        // Lo que se midió ya no dice nada: se tira y se vuelve a mirar.
+        olvidarPendiente();
+        anotar('puerta', `la decisión de cambiar a la ${p.destino} se quedó vieja: se vuelve a medir`);
+        void revisar();
+        return;
+      }
+      if (!puedeCambiar()) return;   // Descanso entre cambios: manda igual.
+      olvidarPendiente();
+      if (acabaDeSalir) anotar('puerta', 'escala cerrada: se aplica el cambio que quedó pendiente');
+      cambiarA(p.destino);
+    };
+
+    const vigilaRuta = setInterval(alSalirDeLaEscala, 2000);
+    window.addEventListener('popstate', alSalirDeLaEscala);
+
     const reloj = setInterval(() => { void revisar(); }, CADA_MS);
+    // Al arrancar: si quedó algo pendiente de la sesión anterior y no hay
+    // escala abierta, se aplica antes que nada.
+    alSalirDeLaEscala();
     void revisar();
 
-    return () => { vivo = false; baja(); clearInterval(reloj); };
+    return () => {
+      vivo = false;
+      baja();
+      clearInterval(reloj);
+      clearInterval(vigilaRuta);
+      window.removeEventListener('popstate', alSalirDeLaEscala);
+    };
   }, []);
 
   return null;

@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import {
   escalasDelDia, ordenarParaElegir, filtrarEscalas, type EscalaDelDia,
 } from '@/utils/escalasDelDia';
-import { cargarVuelosDelDia, limpiarCopiasViejas } from '@/lib/vuelosDelDia';
+import { cargarVuelosDelDia, copiaGuardada, limpiarCopiasViejas } from '@/lib/vuelosDelDia';
 import { localTurnaroundStore } from '@/lib/turnaroundLocalStore';
 import { useAuth } from '@/hooks/useAuth';
 
@@ -79,14 +79,28 @@ export const SelectorDeEscalas: React.FC<Props> = ({
     }
   }, [dateISO]);
 
-  // Se baja al abrir, no antes: si el operario escribe el número y sigue, no
-  // hay por qué gastarle datos en una lista que no va a mirar.
+  /*
+   * La lista se prepara al abrir el formulario, no al pulsar el botón.
+   *
+   * Antes se bajaba en el primer toque, con este argumento: si el operario se
+   * sabe el número de vuelo y lo escribe, no hay por qué gastarle datos. El
+   * argumento era malo. La lista del día son 113 filas y 37 KB, una vez al
+   * día; y el coste de bajarla tarde se lo come entero el operario, parado
+   * delante del botón mirando una ruleta, que es exactamente lo que pasó el
+   * 18/12. La escala nueva es el sitio donde esta lista sirve: se trae antes
+   * de que la pida.
+   *
+   * Y lo primero de todo se enseña la copia del móvil, si la hay. Así el
+   * botón tiene su número y su listado desde el primer momento, y la bajada
+   * sólo lo refresca por detrás.
+   */
   React.useEffect(() => {
-    if (abierto && !filas && !cargando) void traer();
-  }, [abierto, filas, cargando, traer]);
-
-  // Si cambia el día, lo que hubiera cargado ya no vale.
-  React.useEffect(() => { setFilas(null); setBusqueda(''); }, [dateISO]);
+    const copia = copiaGuardada(dateISO);
+    if (copia) setFilas(copia);
+    void traer();
+    // Al cambiar el día se vuelve a empezar.
+    setBusqueda('');
+  }, [dateISO, traer]);
 
   /** Cuántas escalas hay en total, para el contador del botón. */
   const cuantas = React.useMemo(
@@ -142,11 +156,23 @@ export const SelectorDeEscalas: React.FC<Props> = ({
             />
           </div>
 
-          {cargando && (
+          {/*
+            * La ruleta sólo cuando no hay NADA que enseñar. Si está la copia
+            * del móvil se enseña y se refresca por detrás: esperar a la red
+            * teniendo la lista delante es el fallo que se vino a arreglar.
+            */}
+          {cargando && !filas && (
             <div className="flex items-center gap-2 py-6 justify-center text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" />
               Buscando los vuelos del día…
             </div>
+          )}
+
+          {cargando && filas && (
+            <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              Actualizando la lista…
+            </p>
           )}
 
           {!cargando && filas?.deLaCopia && (
@@ -157,7 +183,7 @@ export const SelectorDeEscalas: React.FC<Props> = ({
             </p>
           )}
 
-          {!cargando && lista.length === 0 && (
+          {!cargando && filas && lista.length === 0 && (
             <div className="py-6 text-center space-y-2">
               <p className="text-sm text-muted-foreground">
                 {busqueda.trim()
@@ -173,7 +199,7 @@ export const SelectorDeEscalas: React.FC<Props> = ({
             </div>
           )}
 
-          {!cargando && lista.length > 0 && (
+          {lista.length > 0 && (
             <ul className="max-h-[50vh] overflow-y-auto overscroll-contain divide-y divide-border/60">
               {lista.map((e, i) => (
                 <li key={`${e.vuelo}-${e.horaTexto}-${i}`}>

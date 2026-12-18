@@ -6,16 +6,18 @@ import type { FilaArion } from '@/utils/escalasDelDia';
 /**
  * El selector de escalas del día. Lo que importa de verdad aquí:
  *
- *  · que no se baje nada hasta que el operario lo abre (datos del móvil);
+ *  · que la lista esté lista ANTES de que la pida, y que si hay copia en el
+ *    móvil se enseñe en el acto sin esperar a la red;
  *  · que al abrirlo, arriba del todo esté el avión que viene ahora;
  *  · que elegir rellene el vuelo y deje trabajar;
  *  · y que sin cobertura enseñe la lista del móvil en vez de nada.
  */
 
-const { cargar } = vi.hoisted(() => ({ cargar: vi.fn() }));
+const { cargar, copia } = vi.hoisted(() => ({ cargar: vi.fn(), copia: vi.fn() }));
 
 vi.mock('@/lib/vuelosDelDia', () => ({
   cargarVuelosDelDia: cargar,
+  copiaGuardada: copia,
   limpiarCopiasViejas: vi.fn(),
 }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
@@ -38,6 +40,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date(2026, 11, 17, 14, 0));
   cargar.mockReset();
   cargar.mockResolvedValue(respuesta([]));
+  copia.mockReset();
+  copia.mockReturnValue(null);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -53,9 +57,39 @@ const abrir = async () => {
 };
 
 describe('el selector de escalas del día', () => {
-  it('no gasta datos hasta que se abre', () => {
+  /*
+   * Esto antes decía lo contrario: «no gasta datos hasta que se abre». Era un
+   * mal negocio. La lista son 113 filas y 37 KB una vez al día, y el precio
+   * de bajarla tarde lo paga entero el operario, parado delante del botón
+   * mirando la ruleta — y en rampa, con el tope de consulta en 20 s.
+   */
+  it('la lista se pide al abrir el formulario, antes de que la pidan', () => {
     render(<SelectorDeEscalas date={dia} onElegir={() => {}} />);
-    expect(cargar).not.toHaveBeenCalled();
+    expect(cargar).toHaveBeenCalledTimes(1);
+  });
+
+  it('si hay copia en el móvil se enseña YA, sin esperar a la red', async () => {
+    copia.mockReturnValue(respuesta([fila('VY1820', '14:20')], true));
+    // La red no contesta nunca en esta prueba.
+    cargar.mockReturnValue(new Promise(() => {}));
+
+    render(<SelectorDeEscalas date={dia} onElegir={() => {}} />);
+    // El contador del botón ya sabe cuántas hay, con la bajada en curso.
+    expect(screen.getByText('1 vuelos')).toBeInTheDocument();
+
+    await abrir();
+    expect(screen.getByText(/VY1820/)).toBeInTheDocument();
+    // Y no se le enseña una ruleta teniendo la lista delante.
+    expect(screen.queryByText(/Buscando los vuelos del día/)).not.toBeInTheDocument();
+  });
+
+  it('sin copia y con la red pensando, sí se enseña la ruleta', async () => {
+    copia.mockReturnValue(null);
+    cargar.mockReturnValue(new Promise(() => {}));
+
+    render(<SelectorDeEscalas date={dia} onElegir={() => {}} />);
+    await abrir();
+    expect(screen.getByText(/Buscando los vuelos del día/)).toBeInTheDocument();
   });
 
   it('al abrirlo, arriba del todo va el avión que viene ahora', async () => {

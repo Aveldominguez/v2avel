@@ -5,6 +5,7 @@
 // no hay red, se enseña la última lista buena en vez de una pantalla vacía.
 
 import { supabase } from '@/integrations/supabase/client';
+import { isBackendReachable } from '@/lib/backendReachability';
 import { aFormatoArion, type FilaArion } from '@/utils/escalasDelDia';
 
 const CLAVE = (dateISO: string) => `vuelos_del_dia_${dateISO}`;
@@ -20,6 +21,15 @@ export interface VuelosDelDia {
   /** La lista viene del móvil porque el servidor no contestó. */
   deLaCopia: boolean;
 }
+
+/**
+ * La última lista buena guardada en el móvil, sin tocar la red.
+ *
+ * Es lo que se enseña al instante mientras se baja la de verdad: la lista de
+ * un día entero cambia poco entre consulta y consulta, y mirar una lista de
+ * hace diez minutos es infinitamente mejor que mirar una ruleta girando.
+ */
+export const copiaGuardada = (dateISO: string): VuelosDelDia | null => leerCopia(dateISO);
 
 const leerCopia = (dateISO: string): VuelosDelDia | null => {
   try {
@@ -68,6 +78,20 @@ export async function cargarVuelosDelDia(dateISO: string): Promise<VuelosDelDia>
     const antes = new Date(base); antes.setDate(antes.getDate() - 1);
     const despues = new Date(base); despues.setDate(despues.getDate() + 1);
     dias.push(iso(antes), iso(despues));
+  }
+
+  /*
+   * Si la app ya sabe que no se llega al servidor, no se pide: se devuelve lo
+   * guardado en el acto. Antes se intentaba igual y el selector se quedaba
+   * girando los 20 s del tope de consulta antes de caer a la copia — y eso
+   * sucede justo en rampa, que es donde el selector tiene que servir. El
+   * 18/12/2026 hubo 2 h 24 min de servidor inalcanzable repartidas en catorce
+   * cortes.
+   */
+  if (!isBackendReachable()) {
+    const copia = leerCopia(dateISO);
+    if (copia) return copia;
+    return { filas: [], bajadaEl: null, deLaCopia: false };
   }
 
   try {

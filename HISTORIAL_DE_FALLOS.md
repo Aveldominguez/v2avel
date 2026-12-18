@@ -954,3 +954,42 @@ La regla de fondo es buena: recargar la app en mitad de un turnaround es
 inaceptable, y ya se vivió el 30/11/2026. El error es haberla escrito como «no
 mirar» en vez de como «no recargar todavía»: se puede decidir dentro de la
 escala y aplicar el cambio al salir. Pendiente de decidir.
+
+## La puerta que ya decide dentro de la escala (18/12/2026)
+
+Arreglo de lo apuntado arriba. `PuertaVigilante` ya no se calla dentro de una
+escala: separa **decidir** de **recargar**.
+
+- Dentro de `/turnaround/*` mide igual las dos puertas. Si hace falta cambiar,
+  lo guarda en `v2avel.puerta.pendiente` y lo apunta en el diario una sola vez
+  por decisión, no una cada 45 s.
+- Al salir de la escala se aplica. El vigilante se monta FUERA del router, así
+  que no hay `useLocation`: se compara la dirección cada dos segundos, que es
+  comparar dos cadenas, y se escucha `popstate` (la navegación normal de React
+  Router no lo lanza).
+- Una decisión caduca a los 5 minutos (`FRESCURA_MS`). Si el agente tarda media
+  hora en cerrar la escala, lo que se midió al principio ya no dice nada: se
+  tira y se vuelve a medir.
+- El descanso de 30 minutos entre cambios sigue mandando, y la app NUNCA se
+  recarga con una escala abierta. Eso era lo intocable y no se ha tocado.
+
+## La lista del día llegaba tarde (18/12/2026)
+
+El usuario notó que el selector de escalas tardaba «como si estuviese buscando
+online». Lo estaba: `SelectorDeEscalas` bajaba la lista **en el primer toque
+del botón**, no antes.
+
+Medido: la consulta son **113 filas y 37 KB**, 500 ms desde un escritorio. El
+payload no es el problema. Lo eran dos cosas:
+
+1. **Se pedía tarde.** El argumento original —«si el operario se sabe el
+   número y lo escribe, no hay por qué gastarle datos»— era un mal negocio:
+   37 KB una vez al día contra el operario parado delante del botón.
+2. **Sin servidor, esperaba el tope de 20 s** de `TOPE_CONSULTA_MS` antes de
+   caer a la copia del móvil, teniendo la copia ahí mismo. Y con 2 h 24 min de
+   servidor inalcanzable el 18/12, eso toca a menudo.
+
+Arreglado: la lista se pide al abrir el formulario; si hay copia guardada se
+enseña **en el acto** y la bajada sólo la refresca por detrás (la ruleta sólo
+sale cuando no hay nada que enseñar); y `cargarVuelosDelDia` devuelve la copia
+sin tocar la red cuando `isBackendReachable()` ya dice que no se llega.
