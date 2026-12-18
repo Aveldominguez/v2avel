@@ -20,6 +20,17 @@ export interface LocalTurnaround {
   updatedAt: string;       // ISO datetime
   _pendingSync?: boolean;  // true while not yet pushed to Supabase
   _localId?: string;       // present if id is a client-generated UUID
+  /*
+   * El servidor ha confirmado alguna vez que esta escala existe allí.
+   *
+   * Hace falta desde que las escalas se crean CON su identificador del móvil:
+   * a partir de ahí `_localId === id` también en las ya subidas, y ese era el
+   * único indicio que tenía `esCreacion` para decidir si tocaba crear o
+   * actualizar. Sin esto, un guardado fallido de una escala ya subida se
+   * reintentaría como creación, chocaría con la clave primaria, se daría por
+   * bueno y el cambio del operario se perdería sin decir nada.
+   */
+  _enServidor?: boolean;
 }
 
 const readAll = (userId: string): LocalTurnaround[] => {
@@ -112,7 +123,7 @@ export const localTurnaroundStore = {
     const list = readAll(userId);
     const idx = list.findIndex(x => x.id === localId);
     if (idx < 0) return;
-    list[idx] = { ...list[idx], id: serverId, _localId: localId, _pendingSync: false };
+    list[idx] = { ...list[idx], id: serverId, _localId: localId, _pendingSync: false, _enServidor: true };
     writeAll(userId, list);
   },
 
@@ -120,7 +131,7 @@ export const localTurnaroundStore = {
     const list = readAll(userId);
     const idx = list.findIndex(x => x.id === id || x._localId === id);
     if (idx < 0) return;
-    list[idx] = { ...list[idx], _pendingSync: false };
+    list[idx] = { ...list[idx], _pendingSync: false, _enServidor: true };
     writeAll(userId, list);
   },
 };

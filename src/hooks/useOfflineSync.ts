@@ -9,6 +9,7 @@ import { localTurnaroundStore } from '@/lib/turnaroundLocalStore';
 import { pruneDrafts, type TurnaroundDraft } from '@/lib/turnaroundDraft';
 import { isBackendReachable, reportBackendFailure } from '@/lib/backendReachability';
 import { escalasSinSubir, esCreacion } from '@/lib/rescatarPendientes';
+import { anotar } from '@/lib/diario';
 
 // Se reexportan para no romper a quien ya los importaba desde aquí.
 export { saveDraft, loadDraft, clearDraft, pruneDrafts } from '@/lib/turnaroundDraft';
@@ -65,6 +66,20 @@ const cerrarPasada = (hechas: Set<string>, reintentos: Map<string, PendingOperat
     .map((op) => reintentos.get(op.id) ?? op);
   saveQueue(queda);
   return queda.length;
+};
+
+/**
+ * ¿Este fallo es «la escala ya estaba en el servidor»?
+ *
+ * Postgres devuelve 23505 cuando una fila choca con una clave única; en
+ * `turnarounds` la única que hay es la primaria. Se mira también el texto
+ * porque PostgREST no siempre trae el código.
+ */
+export const yaEstaba = (error: unknown): boolean => {
+  if (!error || typeof error !== 'object') return false;
+  const e = error as { code?: string; message?: string };
+  if (e.code === '23505') return true;
+  return /duplicate key value violates unique constraint/i.test(e.message ?? '');
 };
 
 const getQueue = (): PendingOperation[] => {
@@ -150,6 +165,18 @@ export const useOfflineSync = () => {
       filtered = queue;
     }
 
+    /*
+     * Una creación SIN identificador es la receta del duplicado: la cola
+     * insertaría dejando que el servidor invente uno, y si la escala ya estaba
+     * (porque un intento anterior entró y se cortó la respuesta) nace una
+     * segunda fila. Ya no debería ocurrir —los dos sitios que encolan
+     * creaciones mandan el identificador—, pero si vuelve a ocurrir quiero
+     * verlo en el reporte en vez de descubrirlo por una escala repetida.
+     */
+    if (op.type === 'create' && !op.turnaroundId) {
+      anotar('error', `escala ${op.data.flightNumber} encolada para crear SIN identificador: puede duplicarse`);
+    }
+
     filtered.push({
       ...op,
       id: crypto.randomUUID(),
@@ -203,10 +230,29 @@ export const useOfflineSync = () => {
             field_values: fvForDb as unknown as Json,
             observations: op.data.observations,
           }).select('id').single();
-          if (error) throw error;
-          // Remap local id → server id in local store
-          if (op.turnaroundId && data?.id) {
-            localTurnaroundStore.remapId(user.id, op.turnaroundId, data.id);
+          /*
+           * Un choque de clave primaria aquí significa «ya estaba», no «ha
+           * fallado». Pasa cuando el INSERT entró pero la respuesta se cortó:
+           * la escala está en el servidor y lo único que sobra es la
+           * operación en la cola.
+           *
+           * Antes se trataba como fallo de red, y eso hacía tres destrozos a
+           * la vez: lo reintentaba diez veces (el 17/12/2026 hubo nueve
+           * choques seguidos entre las 14:16 y las 14:29), llamaba a
+           * `reportBackendFailure` en cada uno —lo que declaraba el servidor
+           * inalcanzable estando perfectamente—, y al décimo tiraba la
+           * operación sin marcar la copia local como subida, así que el
+           * rescatador la volvía a encolar para siempre.
+           */
+          if (error && yaEstaba(error)) {
+            if (op.turnaroundId) localTurnaroundStore.markSynced(user.id, op.turnaroundId);
+            console.info('[sync] la escala ya estaba en el servidor:', op.turnaroundId);
+          } else {
+            if (error) throw error;
+            // Remap local id → server id in local store
+            if (op.turnaroundId && data?.id) {
+              localTurnaroundStore.remapId(user.id, op.turnaroundId, data.id);
+            }
           }
         } else if (op.type === 'update' && op.turnaroundId) {
           const { data: filas, error } = await supabase.from('turnarounds').update({

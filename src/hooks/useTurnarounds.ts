@@ -18,6 +18,22 @@ type DbRow = {
   updated_at: string;
 };
 
+/**
+ * El servidor no confirmó la creación, pero la escala YA tiene identificador
+ * en el móvil. Va dentro del fallo para que quien reintente lo use: sin él, el
+ * servidor inventa otro y nace una escala duplicada.
+ */
+export class FalloAlCrear extends Error {
+  constructor(public readonly localId: string, public readonly causa: unknown) {
+    super(causa instanceof Error ? causa.message : String(causa));
+    this.name = 'FalloAlCrear';
+  }
+}
+
+/** Saca el identificador local de un fallo de creación, si lo lleva. */
+export const idDelFallo = (err: unknown): string | undefined =>
+  err instanceof FalloAlCrear ? err.localId : undefined;
+
 const mapDbToTurnaround = (db: DbRow): Turnaround => {
   const times = db.times as unknown as TurnaroundTimes;
   const fieldValues = (db.field_values as unknown as Array<{
@@ -59,6 +75,8 @@ const dbRowToLocal = (db: DbRow): LocalTurnaround => {
     createdAt: db.created_at,
     updatedAt: db.updated_at,
     _pendingSync: false,
+    // Viene del servidor: por definición, allí está.
+    _enServidor: true,
   };
 };
 
@@ -228,6 +246,21 @@ const señalDeCorte = (): AbortSignal => {
         const { data, error } = await supabase
           .from('turnarounds')
           .insert({
+            /*
+             * La escala se crea CON el identificador que ya tiene en el móvil.
+             *
+             * Antes se dejaba que el servidor inventara uno, y eso es lo que
+             * duplicaba escalas el 17/12/2026: la petición se cortaba
+             * (AbortError) DESPUÉS de que el INSERT ya hubiera entrado, el
+             * formulario lo daba por fallido y la cola lo reintentaba sin
+             * identificador, así que el servidor inventaba otro y nacía una
+             * segunda fila. Pasó con la W47546 (15:59:48 y 15:59:58, 10 s) y
+             * con la TO4638 (18:24:14 y 18:24:39, 25 s).
+             *
+             * Mandando el identificador, el reintento choca con la clave
+             * primaria, que es justo lo que queremos: significa «ya estaba».
+             */
+            id: localId,
             user_id: user.id,
             flight_number: flightNumber,
             date: dateISO,
@@ -257,8 +290,14 @@ const señalDeCorte = (): AbortSignal => {
          * llama tiene su propio `catch` que mete la escala en la cola de
          * reintentos y lo dice en pantalla.
          */
+        /*
+         * Y se va con el identificador puesto. Quien llama tiene que encolar
+         * el reintento CON él; si encola sin identificador, el servidor
+         * inventa otro y nace una escala duplicada. Antes el formulario no
+         * tenía forma de saberlo: `created` no existe cuando esto revienta.
+         */
         console.warn('[turnarounds] create: el servidor no confirmó', err);
-        throw err;
+        throw new FalloAlCrear(localId, err);
       }
     }
 

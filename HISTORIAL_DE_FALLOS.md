@@ -713,3 +713,74 @@ ese caso ocurre; después decidir.
 
 A partir de ahora, que este vigilante no diga nada significa una sola cosa: que
 no había nada apagado.
+
+## La escala duplicada al crearla sin cobertura (17/12/2026)
+
+Dos pares en la misma jornada, los dos en remoto y con la cobertura entrando y
+saliendo. Identificadores y horas sacados de la copia local del móvil:
+
+| Vuelo | Fila | Creada | Última vez tocada |
+|---|---|---|---|
+| W47546 | `247df39a` | 15:59:48.777 | 15:59:48.777 — nunca más |
+| W47546 | `d28e02f1` | 15:59:58.690 | 18:24:13 |
+| TO4638 | `ff4b2652` | 18:24:14.341 | 18:24:14.341 — nunca más |
+| TO4638 | `e9aa6e56` | 18:24:39.046 | 19:52:03 |
+
+Diez y veinticinco segundos entre las dos filas. En los dos casos la **primera**
+se quedó en blanco y el operario trabajó la segunda, que es lo que se ve en la
+lista: una «Pendiente» vacía al lado de la buena.
+
+Las dos filas de cada par tienen identificadores del servidor y `_localId`
+vacío. No es un doble toque en Guardar: es el reintento.
+
+### La cadena
+
+1. `createTurnaround` insertaba **sin identificador** y dejaba que Postgres
+   inventara uno.
+2. La petición se cortaba (`AbortError`; hubo 15 «Fetch is aborted» y 10
+   «Error saving: AbortError» ese día). **Pero el INSERT ya había entrado**: un
+   corte mata la respuesta, no la escritura que ya llegó a la base de datos.
+3. `TurnaroundForm` lo daba por fallido y encolaba el reintento con
+   `turnaroundId: id` — y al crear una escala nueva `id` viene de la ruta, que
+   todavía no existe: **`undefined`**. El comentario de la cola decía que la
+   escala se crea con el identificador del móvil «y así, si se procesa dos
+   veces, la segunda choca con la clave primaria». Esa protección nunca estuvo
+   armada en el único camino donde hacía falta.
+4. La cola insertaba otra vez sin identificador → Postgres inventaba otro →
+   **segunda fila**.
+5. Y cuando el reintento sí llevaba identificador (el del rescatador), chocaba
+   con la clave primaria y eso se trataba como fallo de red: diez reintentos,
+   `reportBackendFailure()` en cada uno —lo que declara el servidor inalcanzable
+   estando perfectamente, y explica parte del baile online↔inalcanzable de ese
+   día: 14 idas y 12 vueltas— y al décimo la operación se tiraba **sin marcar
+   la copia local como subida**, así que el rescatador la volvía a encolar.
+   Nueve choques seguidos entre las 14:16:07 y las 14:29:48.
+
+### El arreglo
+
+- La escala se crea **con el identificador que ya tiene en el móvil**. Un
+  reintento choca con la clave primaria en vez de crear otra fila.
+- `createTurnaround` lanza `FalloAlCrear`, que **lleva el identificador dentro**.
+  El formulario no tenía forma de recuperarlo: `created` no existe cuando la
+  llamada revienta.
+- Un choque de clave primaria se lee como **«ya estaba»**: se marca la escala
+  como subida y se quita de la cola. Ni reintentos, ni servidor declarado caído,
+  ni rescate en bucle.
+- Nueva marca `_enServidor`. Hacía falta por el propio arreglo: desde que el
+  identificador lo pone el móvil, `_localId === id` también en las escalas ya
+  subidas, y ése era el único indicio que tenía `esCreacion`. Sin la marca, un
+  guardado fallido de una escala ya subida se reintentaría como creación,
+  chocaría, se daría por buena y **el cambio del operario se perdería en
+  silencio**. Las escalas viejas de los móviles no llevan la marca y siguen bien:
+  en ésas el identificador del servidor ya era distinto del local.
+- Y si alguna vez vuelve a encolarse una creación sin identificador, queda
+  apuntado en el diario. Mejor verlo en el reporte que descubrirlo por una
+  escala repetida.
+
+### Lo que no arregla
+
+Las cuatro filas del 17/12 siguen ahí; esto evita las próximas, no limpia las
+que ya están. Y tampoco reconcilia: si el INSERT entró y la respuesta se perdió,
+la fila del servidor se queda con lo que llevaba en ese momento y el móvil
+no le vuelve a mandar lo suyo salvo que el operario guarde otra vez. Con el
+reparto por campos que viene, eso cambia de raíz.

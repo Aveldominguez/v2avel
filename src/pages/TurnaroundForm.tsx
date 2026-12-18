@@ -6,7 +6,7 @@ import { useAppUpdate } from '@/hooks/useAppUpdate';
 import { TurnaroundTimes, AirlineCode, FieldValue, TimeValidationError, AIRLINES, getAirlinePrefix } from '@/types/turnaround';
 import { getModelsForAirline } from '@/data/aircraftModels';
 import { validateTimes, formatDateTime } from '@/utils/timeValidation';
-import { useTurnarounds } from '@/hooks/useTurnarounds';
+import { useTurnarounds, idDelFallo } from '@/hooks/useTurnarounds';
 import { useOfflineSync, saveDraft, loadDraft, clearDraft, TurnaroundDraft } from '@/hooks/useOfflineSync';
 import { useUploadsInFlight } from '@/hooks/useUploadsInFlight';
 import { getEmptyTimes } from '@/hooks/useTurnaroundStore';
@@ -998,10 +998,22 @@ const TurnaroundForm: React.FC = () => {
         }
       } catch (err) {
         console.error('Error saving:', err);
-        // Network/RLS error — fall back to queue so nothing is lost.
+        /*
+         * Network/RLS error — fall back to queue so nothing is lost.
+         *
+         * OJO CON EL IDENTIFICADOR. Al crear una escala nueva no hay `id` en
+         * la ruta todavía, así que aquí iba `turnaroundId: id` = undefined, y
+         * la cola insertaba SIN identificador: el servidor inventaba otro y
+         * nacía una escala duplicada. Es lo que pasó el 17/12/2026 con la
+         * W47546 y la TO4638, con 10 y 25 segundos entre las dos filas.
+         *
+         * `createTurnaround` ya genera el identificador antes de hablar con
+         * el servidor y lo manda dentro del fallo justo para esto.
+         */
+        const idCreada = idDelFallo(err);
         enqueue({
           type: isEditing ? 'update' : 'create',
-          turnaroundId: id,
+          turnaroundId: id ?? idCreada,
           data: {
             flightNumber,
             date: safeDate.toISOString().split('T')[0],

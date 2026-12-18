@@ -32,6 +32,14 @@ export const escalasSinSubir = (
  * Las creadas sin conexión llevan un identificador generado en el móvil, que
  * se guarda en `_localId`. Mientras ese identificador siga siendo el suyo, lo
  * que toca es crearla; si ya tiene uno del servidor, actualizarla.
+ *
+ * Y manda `_enServidor` por encima de todo. Desde que las escalas se crean CON
+ * su identificador del móvil, `_localId === id` también en las que ya están
+ * subidas, así que ese indicio por sí solo las haría pasar por nuevas: se
+ * reintentarían como creación, chocarían con la clave primaria, se darían por
+ * buenas y el cambio del operario se perdería en silencio. Las escalas viejas
+ * no llevan la marca, pero en ésas `_localId` ya era distinto del `id` en
+ * cuanto el servidor las confirmaba, que es lo que se miraba antes.
  */
 export const esCreacion = (t: LocalTurnaround): boolean =>
-  !!t._localId && t._localId === t.id;
+  !t._enServidor && !!t._localId && t._localId === t.id;

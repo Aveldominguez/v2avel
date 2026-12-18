@@ -1,8 +1,8 @@
 // Auto-incremented on each publish (+0.1 per release)
-export const APP_VERSION = '4.921';
+export const APP_VERSION = '4.922';
 
 // Changelog for the current version — update this with each meaningful change
 export const APP_CHANGELOG: string[] = [
-  "El desbloqueador de pantalla ahora apunta también cuando decide NO actuar, y qué vio. Lleva semanas vigilando cada dos segundos y no ha saltado ni una vez, con cuatro pantallas muertas por medio: o el fallo no es ése, o estaba desarmado y no había forma de saberlo. Su silencio no distinguía entre las dos cosas.",
-  "El sospechoso concreto: la librería de ventanas deja a veces un envoltorio vacío colgando en la página, y uno solo basta para que el desbloqueador se calle toda la jornada. Si eso pasa con la pantalla apagada, ahora queda escrito como fallo. Si lo que la sostiene es un diálogo abierto de verdad y dura más de medio minuto, queda como aviso, que no cuenta como congelación. Y con la pantalla bien sigue sin apuntar nada: a partir de ahora el silencio significa una sola cosa.",
+  "Arreglada la escala que se duplicaba al crearla sin cobertura. Pasaba así: al guardar una escala nueva, el móvil mandaba la escala sin identificador y dejaba que el servidor inventara uno. Si la conexión se cortaba justo después, la escala YA había entrado en el servidor, pero el móvil lo daba por fallido y la reintentaba; como volvía a ir sin identificador, el servidor inventaba otro y nacía una segunda escala. Por eso aparecían dos del mismo vuelo con unos segundos de diferencia, una de ellas vacía.",
+  "Ahora la escala viaja con su identificador desde el primer intento, así que un reintento choca con la que ya existe en vez de crear otra. Y ese choque ya no se confunde con un fallo de red: antes se reintentaba diez veces, declaraba el servidor caído estando bien, y al final tiraba el envío sin marcar la escala como subida, con lo cual el rescatador la volvía a encolar sin parar.",
 ];
