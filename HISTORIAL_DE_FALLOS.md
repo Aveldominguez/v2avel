@@ -993,3 +993,77 @@ Arreglado: la lista se pide al abrir el formulario; si hay copia guardada se
 enseña **en el acto** y la bajada sólo la refresca por detrás (la ruleta sólo
 sale cuando no hay nada que enseñar); y `cargarVuelosDelDia` devuelve la copia
 sin tocar la red cuando `isBackendReachable()` ya dice que no se llega.
+
+## El día que la prueba se borró sola (19/12/2026)
+
+09:25, la app deja de responder a los toques. El reporte que llegó después
+cabe entero en cinco líneas:
+
+```
+versión de la app: v4.933 · instalada en la pantalla de inicio: sí
+19/12 09:26:15 [aviso] / — app arrancada
+19/12 09:26:15 [aviso] / — al arrancar: no había latido anterior
+                            (primera vez, diario borrado o paquete sin detector)
+19/12 10:10:03 [aviso] / — app arrancada
+19/12 10:10:03 [aviso] / — al arrancar: la sesión anterior llevaba 18 min
+                            en segundo plano (normal)
+```
+
+**Cuatro anotaciones «de 4 en total».** Anoche el diario tenía 400, que es su
+tope exacto. A las 09:26:15, un minuto después del fallo, no quedaba nada:
+ni diario, ni latido. Todo el almacenamiento local había desaparecido.
+
+### Lo que esto descarta
+
+Ni una línea del registro de toques. Ni una del detector de ventana rota, que
+se publicó anoche. Ayer, a las 15:41, el registro sí apuntó el fallo mientras
+ocurría. Hoy, nada — y el usuario estaba tocando la pantalla, porque por eso
+se dio cuenta.
+
+Para no apuntar nada hay que no estar ejecutándose. Eso apunta a que **iOS
+mató el proceso de la página**: la pantalla se queda con el último fotograma
+pintado, intacto y muerto, hasta que se cierra la app a mano. Es exactamente
+el síntoma que el usuario describe desde el principio, y explica de paso por
+qué el latido «seguía vivo hasta hace 2 s» en los reinicios anteriores: paraba
+justo al morir el proceso.
+
+### Lo que no se puede saber todavía
+
+Nada de la app borra el almacenamiento. Se buscó: sólo hay borrados concretos
+—borradores caducados, caché de logos, claves sueltas— y ninguno toca el
+diario. Así que vino de fuera, y quedan dos culpables que piden respuestas
+opuestas:
+
+- **Quitar el icono de la pantalla de inicio.** iOS borra los datos del sitio
+  al hacerlo. No sería un fallo, pero sí un peligro serio: se lleva por
+  delante cualquier escala que no haya subido.
+- **Un desalojo de iOS** por presión de almacenamiento. Eso sí es cosa
+  nuestra, y significa que el móvil no puede ser la única copia de nada.
+
+### El instrumento
+
+`src/lib/marcaDeInstalacion.ts`. La marca se escribe en DOS almacenes con
+vidas distintas: `localStorage` y la Cache Storage del service worker. Quitar
+el icono se lleva los dos; un desalojo del almacén de scripts se lleva el
+primero y deja el paquete precargado. Al arrancar se comparan:
+
+| localStorage | Cache | Qué pasó |
+|---|---|---|
+| sí | sí | normal |
+| **no** | **sí** | **el almacén se borró solo — NO se reinstaló** |
+| no | no | primera vez, o se borró la app entera |
+| sí | no | se desalojó la caché del paquete |
+
+Y se apunta el hueco libre con `navigator.storage.estimate()` cuando pasa del
+80 %, que es la señal de que iOS está a punto de tirar datos.
+
+### Lo que hoy no costó nada, y la próxima vez puede costarlo todo
+
+La escala en curso (W47402, abierta a las 08:50) estaba en el servidor y
+siguió guardándose hasta las 09:52: no se perdió trabajo. Pero si esto llega a
+pasar ayer por la tarde, con 2 h 24 min sin servidor y la cola llena, se
+habría perdido la jornada entera.
+
+**Para la versión nueva:** el móvil es una caché, nunca la única copia. El
+guardado por campos contra el servidor no es sólo para trabajar a varias
+manos; es la única defensa contra esto.

@@ -9,6 +9,7 @@ import { engancharDiario } from "./lib/diario";
 import { vigilarPantallaApagada } from "./lib/desbloquear";
 import { vigilarToques } from "./lib/registroDeToques";
 import { vigilarVentanaRota } from "./lib/ventanaRota";
+import { revisarMarcaDeInstalacion } from "./lib/marcaDeInstalacion";
 import { vigilarSubidasAtascadas } from "./lib/uploadTracker";
 import { latir, revisarLatidoAnterior } from "./lib/latido";
 import { anotar } from "./lib/diario";
@@ -31,6 +32,12 @@ vigilarToques();
 // navegador midió -62px de alto y no había dónde aterrizara un toque. Esto lo
 // detecta y empuja a WebKit a rehacerla. Ver src/lib/ventanaRota.ts.
 vigilarVentanaRota();
+
+// El 19/12 la app arrancó con el diario vacío y sin latido: todo el
+// almacenamiento local había desaparecido, y con él la prueba del fallo.
+// Esto distingue "se borró la app" de "iOS tiró los datos".
+// Ver src/lib/marcaDeInstalacion.ts.
+void revisarMarcaDeInstalacion();
 
 // El pulso: deja constancia de que la app seguía viva. Si muere del todo, el
 // vigilante de congelaciones no llega a avisar nunca porque no vuelve a
