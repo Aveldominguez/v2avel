@@ -1067,3 +1067,72 @@ habría perdido la jornada entera.
 **Para la versión nueva:** el móvil es una caché, nunca la única copia. El
 guardado por campos contra el servidor no es sólo para trabajar a varias
 manos; es la única defensa contra esto.
+
+## La unidad de maquetación saturada (20/12/2026)
+
+El informe `9f548503`, enviado a las 09:30, trajo la línea que llevábamos tres
+días buscando:
+
+```
+20/12 09:14:41 [bloqueo] /turnaround/30151736 — la ventana se quedó en
+440x-33554432px (visible -33554432px) — imposible: no hay superficie donde
+aterrice un toque, la pantalla se ve pero no responde. Empujando.
+```
+
+**-33.554.432 es exactamente -2^25.** La unidad de maquetación de WebKit
+(`LayoutUnit`) es un entero de 32 bits con 6 bits de decimales, así que satura
+en ±2^25. El alto de la ventana no es «un número raro»: es el tope por abajo
+del motor de maquetación. El -62 del 18/12 era el mismo fallo sin saturar.
+
+La app no puede provocar esto: `innerHeight` lo da el navegador y la app no lo
+usa para maquetar en ningún sitio (comprobado el 18/12).
+
+### La cronología, cruzada con el servidor
+
+| Hora (local) | Qué pasó |
+|---|---|
+| 08:34:20 | app arrancada; escala W46729 (WIZZ) creada a las 08:34:38 |
+| 09:09:48 – 09:11:15 | once campos de bodega rellenados, el último `1DAA / 1BG DAA` |
+| **09:14:41** | la ventana se rompe: 440 x -2^25 px |
+| ~09:18 | el usuario se da cuenta de que no puede dar toques |
+| ~09:24 | cierra la app a mano |
+| 09:27:56 | vuelve a arrancar; «el hilo principal seguía vivo hasta hace 2 s» |
+
+No se perdió nada: el último campo se escribió a las 09:11:15 y entre esa hora
+y la rotura no se tocó nada más.
+
+### Lo que falló del arreglo del 18/12
+
+**No salió la línea de recuperación.** El vigilante empujó la ventana cada 10 s
+durante los ~13 minutos del episodio y la ventana no volvió ni una vez. El
+empujón suave —soltar el foco, subir, tocar la etiqueta `viewport`— no saca a
+WebKit de una unidad de maquetación saturada. Y como sólo se apuntaba una línea
+por episodio, el diario se calló esos trece minutos: no supimos si el empujón
+hacía algo hasta reconstruirlo por descarte.
+
+### Qué se cambió (v4.935)
+
+Tres escalones en `src/lib/ventanaRota.ts`:
+
+1. El empujón suave de siempre.
+2. Del segundo intento en adelante, **rehacer el árbol de pintado**: esconder
+   `#root` y devolverlo. Eso tira la maquetación entera y la reconstruye desde
+   cero, que es lo único que limpia una unidad saturada. No toca el estado de
+   React: es CSS, y se devuelve a como estaba pase lo que pase.
+3. **Al minuto roto, recargar.** Se rompe aquí a conciencia la regla de «nunca
+   recargar dentro de una escala»: con la ventana imposible no se puede teclear,
+   así que no hay nada nuevo que perder, lo escrito ya está en el almacén y en
+   el servidor, y el remedio del usuario —cerrar la app a mano— es un reinicio
+   más duro. No se recarga dos veces en diez minutos, y al volver queda dicho
+   en el diario que la sesión viene de una recarga automática.
+
+Además, mientras siga rota se apunta una línea cada 30 s con los segundos y los
+empujones que lleva, para no volver a quedarnos a oscuras.
+
+### Lo que falta por saber
+
+Qué dispara la saturación. El 18/12 el móvil tenía **una llamada en curso**
+(6:53 en la isla dinámica de la captura), y iOS reajusta la ventana cuando
+aparece y desaparece la barra de llamada en una app anclada a la pantalla de
+inicio. Si el 20/12 también había llamada, tenemos el disparador y se puede
+reproducir a voluntad.

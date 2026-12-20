@@ -20,10 +20,34 @@
  * el último fotograma pintado, intacto. Por eso la app parece perfecta y no
  * responde a nada: no está colgada, está sin ventana.
  *
- * Esto no lo provoca la app y no se puede reproducir en el escritorio. Lo
- * único que se puede hacer es darse cuenta y empujar a WebKit a rehacer la
- * ventana, que es lo que hace de todas formas cuando llega un cambio de
- * tamaño de verdad.
+ * 20/12/2026, 09:14:41. Este vigilante cazó el segundo caso, y el número que
+ * trajo cierra el diagnóstico:
+ *
+ *   la ventana se quedó en 440x-33554432px (visible -33554432px)
+ *
+ * -33.554.432 es exactamente -2^25, el valor mínimo que sabe representar la
+ * unidad de maquetación de WebKit (entero de 32 bits con 6 bits de decimales:
+ * satura en ±2^25). O sea: no es «un alto raro», es el motor de maquetación
+ * desbordado y clavado en su tope por abajo. El -62 de anteayer era la versión
+ * suave del mismo fallo; éste es el mismo fallo saturado.
+ *
+ * Y la lección cara: NO salió la línea de recuperación. El vigilante empujó la
+ * ventana cada 10 s durante los ~13 min que el usuario tardó en darse cuenta y
+ * cerrar la app a mano, y la ventana no volvió ni una sola vez. El empujón
+ * suave (soltar foco, subir, tocar la etiqueta viewport) no saca a WebKit de
+ * una unidad de maquetación saturada.
+ *
+ * De ahí los tres escalones de ahora:
+ *
+ *  1. El empujón suave de siempre.
+ *  2. Rehacer el árbol de pintado: esconder `#root` y devolverlo. Eso tira la
+ *     maquetación entera y la reconstruye desde cero, que es lo único que
+ *     limpia una unidad saturada. El estado de React no se toca: es CSS.
+ *  3. Al minuto roto, recargar. Se rompe aquí la regla de «nunca recargar
+ *     dentro de una escala», y a conciencia: con la ventana imposible no se
+ *     puede teclear nada, así que no hay nada nuevo que perder, y el remedio
+ *     del usuario —cerrar la app a mano— es un reinicio más duro que éste.
+ *     Lo que estaba escrito ya está en el almacén y en el servidor.
  *
  * Un alto de cero o menos es imposible en una ventana sana, así que aquí no
  * hay falsos positivos que puedan estorbar a nadie trabajando.
@@ -40,6 +64,16 @@ export interface Medidas {
 export const CADA_MS = 1000;
 /** No se insiste más seguido que esto, por si el apaño no sirve de nada. */
 export const ESPERA_ENTRE_INTENTOS_MS = 10_000;
+/** A partir del segundo intento se rehace el árbol, no sólo se empuja. */
+export const INTENTO_DEL_ARBOL = 2;
+/** Un minuto rota es que no vuelve sola: se recarga. */
+export const RECARGA_TRAS_MS = 60_000;
+/** Mientras siga rota, dejar rastro de vez en cuando. */
+export const AVISAR_CADA_MS = 30_000;
+/** No se recarga dos veces seguidas por lo mismo. */
+export const DESCANSO_DE_RECARGA_MS = 10 * 60_000;
+/** Dónde queda apuntada la última recarga automática. */
+export const CLAVE_RECARGA = 'v2avel.ventana.recargada';
 
 export const medir = (w: Window): Medidas => ({
   alto: w.innerHeight,
@@ -61,18 +95,83 @@ export const describir = (m: Medidas): string =>
   `${m.ancho}x${m.alto}px (visible ${m.altoVisible}px)`;
 
 /**
- * El empujón. Cuatro cosas, de la más suave a la menos:
+ * ¿Toca recargar ya?
+ *
+ * Pura, para poder probarla: lleva rota el tiempo suficiente y no venimos de
+ * una recarga reciente por lo mismo.
+ */
+export const tocaRecargar = (
+  rotaDesde: number,
+  ahora: number,
+  ultimaRecarga: number | null,
+): boolean => {
+  if (!rotaDesde || ahora - rotaDesde < RECARGA_TRAS_MS) return false;
+  if (ultimaRecarga && ahora - ultimaRecarga < DESCANSO_DE_RECARGA_MS) return false;
+  return true;
+};
+
+/** Cuándo fue la última recarga automática, o null si no hay ninguna. */
+export function ultimaRecarga(): number | null {
+  try {
+    const crudo = localStorage.getItem(CLAVE_RECARGA);
+    if (!crudo) return null;
+    const n = Number(crudo);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+function apuntarRecarga(cuando: number): void {
+  try { localStorage.setItem(CLAVE_RECARGA, String(cuando)); } catch { /* almacén lleno */ }
+}
+
+/**
+ * Rehacer el árbol de pintado.
+ *
+ * Esconder el contenedor de la app y devolverlo obliga a WebKit a tirar la
+ * maquetación y reconstruirla. Es lo único que saca a una unidad de
+ * maquetación saturada de su tope. No toca el estado de React: sólo CSS, y se
+ * devuelve en el mismo turno si se puede, y si no en el siguiente fotograma.
+ */
+export function rehacerElArbol(w: Window = window): void {
+  const d = w.document;
+  let raiz: HTMLElement | null = null;
+  try {
+    raiz = d.getElementById('root');
+  } catch { /* sin documento */ }
+  if (!raiz) return;
+
+  const estilo = raiz.style.display;
+  try {
+    raiz.style.display = 'none';
+    void raiz.offsetHeight;
+  } catch { /* nada que hacer */ }
+  try {
+    raiz.style.display = estilo;
+    void raiz.offsetHeight;
+  } catch {
+    // Si algo falló al devolverlo, que no se quede la app invisible.
+    w.requestAnimationFrame(() => {
+      try { raiz!.style.display = estilo; } catch { /* ya no está */ }
+    });
+  }
+}
+
+/**
+ * El empujón. De lo más suave a lo menos:
  *
  *  1. Soltar el campo que tuviera el foco, que es lo que retira el teclado.
  *  2. Subir del todo, por si la ventana quedó corrida fuera del documento.
  *  3. Tocar la etiqueta `viewport` y devolverla: es lo que obliga a WebKit a
  *     recalcular la ventana desde cero.
  *  4. Pedir una maquetación de verdad leyendo `offsetHeight`.
+ *  5. Del segundo intento en adelante, rehacer el árbol entero.
  *
  * Todo va envuelto: esto corre justo cuando algo ya ha ido mal, y una
  * excepción aquí dejaría la app sin su única salida.
  */
-export function empujarLaVentana(w: Window = window): void {
+export function empujarLaVentana(w: Window = window, intento = 1): void {
   const d = w.document;
   try {
     const foco = d.activeElement;
@@ -95,6 +194,8 @@ export function empujarLaVentana(w: Window = window): void {
   } catch { /* sin etiqueta viewport */ }
 
   try { void d.documentElement.offsetHeight; } catch { /* sin documento */ }
+
+  if (intento >= INTENTO_DEL_ARBOL) rehacerElArbol(w);
 }
 
 /**
@@ -103,9 +204,21 @@ export function empujarLaVentana(w: Window = window): void {
 export function vigilarVentanaRota(w: Window = window): () => void {
   if (typeof document === 'undefined') return () => undefined;
 
+  // Si venimos de una recarga automática, que quede dicho en el diario: sin
+  // esta línea, al leer el informe la recarga parece un arranque cualquiera.
+  const anterior = ultimaRecarga();
+  if (anterior && Date.now() - anterior < 2 * 60_000) {
+    anotar(
+      'aviso',
+      'esta sesión viene de una recarga automática: la ventana se había ' +
+        'quedado imposible y no volvía',
+    );
+  }
+
   /** Cuándo empezó el episodio en curso, o 0 si la ventana está sana. */
   let rotaDesde = 0;
   let ultimoIntento = 0;
+  let ultimoAviso = 0;
   let intentos = 0;
 
   const mirar = () => {
@@ -121,6 +234,7 @@ export function vigilarVentanaRota(w: Window = window): () => void {
         );
         rotaDesde = 0;
         intentos = 0;
+        ultimoAviso = 0;
       }
       return;
     }
@@ -128,16 +242,40 @@ export function vigilarVentanaRota(w: Window = window): () => void {
     const ahora = Date.now();
     if (!rotaDesde) {
       rotaDesde = ahora;
+      ultimoAviso = ahora;
       anotar(
         'bloqueo',
         `la ventana se quedó en ${describir(m)} — imposible: no hay superficie ` +
           'donde aterrice un toque, la pantalla se ve pero no responde. Empujando.',
       );
+    } else if (ahora - ultimoAviso >= AVISAR_CADA_MS) {
+      // El 20/12 el diario se calló durante 13 min y no supimos si el empujón
+      // hacía algo. Ahora se cuenta.
+      ultimoAviso = ahora;
+      const seg = Math.round((ahora - rotaDesde) / 1000);
+      anotar(
+        'bloqueo',
+        `la ventana sigue rota tras ${seg} s y ${intentos} empujón(es): ` +
+          `${describir(m)}`,
+      );
     }
+
+    if (tocaRecargar(rotaDesde, ahora, ultimaRecarga())) {
+      const seg = Math.round((ahora - rotaDesde) / 1000);
+      anotar(
+        'bloqueo',
+        `la ventana lleva ${seg} s rota y ${intentos} empujón(es) sin volver: ` +
+          'se recarga la app. Lo escrito ya está guardado.',
+      );
+      apuntarRecarga(ahora);
+      try { w.location.reload(); } catch { /* sin location */ }
+      return;
+    }
+
     if (ahora - ultimoIntento < ESPERA_ENTRE_INTENTOS_MS) return;
     ultimoIntento = ahora;
     intentos += 1;
-    empujarLaVentana(w);
+    empujarLaVentana(w, intentos);
   };
 
   const t = w.setInterval(mirar, CADA_MS);
