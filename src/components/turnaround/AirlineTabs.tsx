@@ -9,6 +9,7 @@ import { AirEstWeightBalance } from './AirEstWeightBalance';
 import { Card, CardContent } from '@/components/ui/card';
 import { Luggage } from 'lucide-react';
 import { sumNumericTokens, firstNumericToken } from '@/utils/sumCargoUnits';
+import { quienFirma } from '@/lib/autoria';
 
 interface AirlineTabsProps {
   airline: AirlineCode;
@@ -34,7 +35,7 @@ export const AirlineTabs: React.FC<AirlineTabsProps> = ({
     const vals = Array.isArray(value) ? value : [value];
     const prevs = Array.isArray(previousValue) ? previousValue : [previousValue];
 
-    let updated = [...fieldValues];
+    const updated = [...fieldValues];
     ids.forEach((fid, i) => {
       const val = vals[i] ?? vals[0];
       const prev = prevs[i] ?? prevs[0];
@@ -47,7 +48,10 @@ export const AirlineTabs: React.FC<AirlineTabsProps> = ({
         value: val,
         previousValue: isClearingNil ? undefined : (prev ?? (existingIdx >= 0 ? updated[existingIdx].previousValue : undefined)),
         nilSetAt: isSettingNil ? new Date().toISOString() : (isClearingNil ? undefined : (existingIdx >= 0 ? updated[existingIdx].nilSetAt : undefined)),
-        updatedAt: new Date()
+        updatedAt: new Date(),
+        // Quién lo escribe. Fase 0 de PLAN_POR_BLOQUES.md: si no hay sesión,
+        // se queda sin firma antes que firmar en falso.
+        updatedBy: quienFirma() ?? (existingIdx >= 0 ? updated[existingIdx].updatedBy : undefined)
       };
 
       if (existingIdx >= 0) {

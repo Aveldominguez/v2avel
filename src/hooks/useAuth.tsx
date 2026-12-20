@@ -1,6 +1,7 @@
 import { useState, useEffect, createContext, useContext, ReactNode, useRef } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
+import { fijarFirmante } from '@/lib/autoria';
 
 interface AuthContextType {
   user: User | null;
@@ -36,6 +37,10 @@ const readCachedSession = (): Session | null => {
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const initial = readCachedSession();
+  // Quién firma lo que se escriba. Se fija aquí, con la sesión que ya está en
+  // el almacén, para que el primer campo que se toque tras arrancar salga
+  // firmado aunque no haya cobertura. Ver src/lib/autoria.ts.
+  fijarFirmante(initial?.user?.id);
   const signingOutRef = useRef(false);
   const [user, setUser] = useState<User | null>(initial?.user ?? null);
   const [session, setSession] = useState<Session | null>(initial);
@@ -51,6 +56,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
         setSession(s);
         setUser(s?.user ?? null);
+        fijarFirmante(s?.user?.id);
         setLoading(false);
       }
     );
@@ -60,9 +66,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (s) {
         setSession(s);
         setUser(s.user);
+        fijarFirmante(s.user.id);
       } else if (!initial || signingOutRef.current) {
         setSession(null);
         setUser(null);
+        fijarFirmante(null);
       }
       setLoading(false);
     }).catch(() => setLoading(false));

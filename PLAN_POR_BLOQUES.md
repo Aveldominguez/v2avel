@@ -1,0 +1,226 @@
+# De una escala entera a bloques con autor
+
+Plan para que la app deje de funcionar como un formulario que se envía y pase
+a funcionar como un registro: muchas anotaciones pequeñas, cada una con su
+autor, que varias personas meten a la vez desde varios móviles y que se van
+viendo según se escriben.
+
+Escrito el 20/12/2026. Nada de esto se toca sin aprobar la fase.
+
+---
+
+## 1. Por qué hay que cambiarlo
+
+No es una preferencia de diseño. Son tres cosas medidas.
+
+### Una escala es una sola fila con un bloque JSON dentro
+
+La escala W46729 de esta mañana, leída del servidor:
+
+```
+field_values (lista JSON de 11 campos):  52.937 bytes
+```
+
+### Cada campo reescribe la escala entera
+
+`src/hooks/useTurnarounds.ts`, `updateTurnaround`:
+
+```sql
+UPDATE turnarounds
+   SET flight_number = …, times = …, field_values = <los 52 KB enteros>, observations = …
+ WHERE id = '30151736-…'
+```
+
+Los once campos de bodega que se rellenaron entre las 09:09:48 y las 09:11:15
+del 20/12 fueron **once reescrituras completas**. No hay control de
+concurrencia: sólo `.eq('id', id)`. Si dos móviles guardan a la vez, el segundo
+pisa al primero entero y en silencio, y ninguno de los dos se entera.
+
+### Una escala pertenece a una persona
+
+Políticas vigentes sobre `public.turnarounds` (migración
+`20260529115305_…`): ver, crear, actualizar y borrar **sólo las propias**, con
+`auth.uid() = user_id`. Los administradores ven y actualizan todas
+(`20260208081619_…`). O sea que hoy un segundo agente no puede ni *leer* la
+escala que está rellenando otro.
+
+### Y el autor ya está cableado y vacío
+
+`updatedBy` existe en `FieldValue` (`src/types/turnaround.ts:177`), se arrastra
+por `useTurnarounds`, por `useOfflineSync` y por `TurnaroundForm`… y **no se
+escribe en ningún sitio**. En la escala de esta mañana, los once campos salen
+sin autor.
+
+### Resumen
+
+Trabajar desde dos sitios a la vez no es difícil hoy: es imposible por tres
+sitios distintos a la vez. El permiso no deja, el modelo de datos no deja, y la
+forma de guardar destruiría el trabajo del otro.
+
+La app está construida como un **editor de documentos** —un formulario grande
+que es tuyo y que se envía— cuando el trabajo es un **registro**.
+
+---
+
+## 2. A dónde vamos
+
+Una tabla nueva, una fila por anotación, **sólo se inserta, nunca se
+modifica**. Una corrección es una fila nueva que anula a la anterior.
+
+```
+anotaciones
+  id            uuid
+  escala_id     uuid      → turnarounds(id)
+  bloque        text      'bodegas' | 'tiempos' | 'equipos' | 'personal' | …
+  campo         text      el fieldDefinitionId de hoy
+  valor         text
+  autor_id      uuid      por defecto auth.uid() — no lo pone el móvil
+  autor_nombre  text      el display_name del perfil, congelado al escribir
+  creado_en     timestamptz por defecto now()
+  anula_a       uuid null → anotaciones(id), si es una corrección
+  dispositivo   text null  para cruzar con el diario cuando algo falle
+```
+
+Lo que sale de ahí, casi de regalo:
+
+- **Dos o tres sitios a la vez.** Dos personas en campos distintos no comparten
+  fila: no pueden chocar. En el mismo campo salen dos filas, vale la última por
+  `creado_en`, y **se ven las dos y de quién es cada una**.
+- **El autor de cada cosa**, en la fila, imposible de perder. Y `autor_id` lo
+  pone la base de datos con `auth.uid()`, no el móvil: no se puede falsear.
+- **Se va viendo mientras se registra.** Realtime de Supabase sobre la tabla
+  filtrado por `escala_id`.
+- **Historial gratis.** Qué había antes, quién lo cambió y cuándo, sin
+  reconstruirlo a mano como ahora.
+- **Sin conexión, bien.** Una cola de inserciones se reproduce en cualquier
+  orden y nunca entra en conflicto. La cola de hoy reproduce reescrituras
+  completas, que es justo lo que no se puede fusionar.
+- La fila de `turnarounds` se queda con lo que identifica la escala: vuelo,
+  fecha, aerolínea, puesto. Pequeña.
+
+### De paso, la ventana
+
+El fallo del 18 y el 20 de diciembre (ver `HISTORIAL_DE_FALLOS.md`) es que
+WebKit publica un alto de ventana imposible y entonces los toques no aterrizan
+en ningún sitio. La app no lo provoca, pero **se expone de más**: 47 usos de
+`h-screen`/`min-h-screen` (o sea `100vh`), 13 elementos `fixed`/`sticky`, 12
+con `backdrop-filter`. Todo eso se mide contra el viewport.
+
+Una página en flujo normal —el documento desplazándose con el cuerpo, sin
+paneles de alto fijo, sin barras flotando por encima— se sigue viendo mal si
+WebKit satura, pero **los toques siguen llegando**, porque el acierto del dedo
+se calcula contra el documento. Al partir el formulario en bloques, cada bloque
+pasa a ser su propia pantalla en flujo normal. El arreglo de la ventana y el
+cambio de arquitectura van en la misma dirección, y por eso se hacen juntos.
+
+---
+
+## 3. Las fases
+
+Cada una se publica sola y no rompe lo anterior. Ninguna empieza sin aprobar.
+
+### Fase 0 — Que el autor empiece a acumularse (sin tocar la base de datos)
+
+Rellenar `updatedBy` con el id de quien escribe, en los dos únicos sitios donde
+se construye un `FieldValue`: `AirlineTabs.handleFieldChange` y
+`AirEstWeightBalance`. El id se toma de un firmante que el proveedor de sesión
+mantiene al día, así no hay que pasar props por medio formulario.
+
+- No hay migración, no hay columna nueva, no cambia nada en pantalla.
+- A partir de la publicación, **cada campo que se toque queda firmado**.
+- Es reversible: si molestara, se deja de escribir y ya está.
+
+Lo que **no** resuelve: el id lo pone el móvil, así que todavía es declarativo.
+En la fase 1 lo pone la base de datos.
+
+### Fase 1 — La tabla, los permisos y el tiempo real, escribiendo en paralelo
+
+- Migración con la tabla `anotaciones`, sus índices y sus políticas.
+- Cada guardado de campo **inserta su anotación y además sigue escribiendo el
+  bloque de siempre**. Doble escritura: para los agentes no cambia nada.
+- Realtime encendido pero sin pintar nada todavía.
+- Objetivo de la fase: acumular datos reales y comprobar que las dos escrituras
+  coinciden campo por campo, con una comprobación que lo diga.
+
+Borrador de la migración (a ejecutar a mano, no se crea todavía):
+
+```sql
+create table public.anotaciones (
+  id           uuid primary key default gen_random_uuid(),
+  escala_id    uuid not null references public.turnarounds(id) on delete cascade,
+  bloque       text not null,
+  campo        text not null,
+  valor        text not null default '',
+  autor_id     uuid not null default auth.uid() references auth.users(id),
+  autor_nombre text,
+  creado_en    timestamptz not null default now(),
+  anula_a      uuid references public.anotaciones(id),
+  dispositivo  text
+);
+
+create index anotaciones_por_escala on public.anotaciones (escala_id, creado_en desc);
+create index anotaciones_por_campo  on public.anotaciones (escala_id, campo, creado_en desc);
+
+alter table public.anotaciones enable row level security;
+
+-- Insertar: sólo en nombre propio.
+create policy "firmar lo propio" on public.anotaciones
+  for insert to authenticated with check (autor_id = auth.uid());
+
+-- Leer: de momento, igual de estrecho que hoy (el dueño de la escala y los
+-- administradores). Se abre en la fase 5, no antes.
+create policy "leer las de mis escalas" on public.anotaciones
+  for select to authenticated using (
+    exists (select 1 from public.turnarounds t
+             where t.id = escala_id and t.user_id = auth.uid())
+  );
+
+-- Nadie modifica ni borra una anotación: el registro es sólo de inserción.
+```
+
+### Fase 2 — Leer de la tabla nueva en un solo bloque
+
+Bodegas, que es el más pesado (529 compartimentos definidos en
+`src/data/compartmentDefinitions.ts`). Se pinta desde `anotaciones`, con el
+nombre del autor al lado de cada valor que no sea tuyo.
+
+- Detrás de un interruptor: si algo sale raro en jornada, se vuelve al bloque
+  JSON sin publicar nada.
+- Aquí se ve por primera vez el comportamiento de blog.
+
+### Fase 3 — Bloque a bloque, y cada bloque su pantalla
+
+Tiempos, equipos, personal, meteo, incidencias. Cada bloque que se migra deja
+de ser un trozo del formulario de 2.023 líneas y pasa a ser su propia pantalla
+en flujo normal, sin `100vh` ni barras fijas por encima.
+
+`src/pages/TurnaroundForm.tsx` son 2.023 líneas **sin una sola prueba**. Cada
+bloque que salga de ahí sale con las suyas.
+
+### Fase 4 — Dejar de escribir el bloque JSON
+
+Cuando todos los bloques leen y escriben anotaciones, se deja de escribir
+`field_values`. La columna se queda un tiempo como está, de sólo lectura, por
+si hay que mirar atrás. La fila de la escala encoge a lo que la identifica.
+
+### Fase 5 — Permisos
+
+Quién lee una escala, quién escribe en ella, quién la cierra. Es lo último a
+propósito: abrir la lectura antes de que el modelo esté en su sitio sería
+abrirla sobre el modelo viejo.
+
+---
+
+## 4. Riesgos y cómo se vuelve atrás
+
+| Riesgo | Cómo se corta |
+|---|---|
+| La doble escritura dobla las peticiones en jornada | La anotación es una inserción de unos cientos de bytes frente a una reescritura de 52 KB: baja el tráfico, no lo sube |
+| Una fase deja la app inservible en rampa | Cada fase va detrás de interruptor y se publica fuera de hora punta |
+| Se pierde trabajo durante la migración | La doble escritura mantiene el bloque JSON intacto hasta la fase 4 |
+| Discrepancia entre las dos escrituras | La fase 1 no se cierra sin la comprobación que las compara campo por campo |
+| Realtime consume datos de más en el móvil | Se suscribe sólo a la escala abierta, y sólo con servidor alcanzable |
+
+Regla que no cambia: todo campo nuevo va a la base de datos por escala, entra
+en la protección de recuperación y funciona con el código de salida (o el de
+llegada y salida).

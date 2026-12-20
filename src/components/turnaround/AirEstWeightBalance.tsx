@@ -1,5 +1,6 @@
 import React from 'react';
 import { FieldValue } from '@/types/turnaround';
+import { quienFirma } from '@/lib/autoria';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Plane, AlertTriangle, CheckCircle2, Info } from 'lucide-react';
@@ -68,6 +69,8 @@ export const AirEstWeightBalance: React.FC<Props> = ({ fieldValues, onChange, di
       fieldDefinitionId: fid,
       value,
       updatedAt: new Date(),
+      // Ver AirlineTabs: fase 0 de PLAN_POR_BLOQUES.md.
+      updatedBy: quienFirma() ?? (idx >= 0 ? fieldValues[idx].updatedBy : undefined),
     };
     const next = [...fieldValues];
     if (idx >= 0) next[idx] = entry; else next.push(entry);
