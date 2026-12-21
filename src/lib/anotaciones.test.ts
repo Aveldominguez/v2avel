@@ -25,6 +25,7 @@ vi.mock('@/lib/cabeceraDelMovil', () => ({
 
 import {
   bloqueDelCampo,
+  puedoFirmarlo,
   camposPorAnotar,
   marcaMasAlta,
   marcaDeLaEscala,
@@ -34,6 +35,7 @@ import {
 
 const ESCALA = '30151736-09e4-48d3-be62-e1642a271529';
 const AGENTE = '41778992-28da-42e9-94ab-4d0b66164c62';
+const OTRO = '3730e0e9-1a29-4b00-b972-88de1ae78000';
 
 const campo = (id: string, valor: string, cuando: number): FieldValue =>
   ({ fieldDefinitionId: id, value: valor, updatedAt: new Date(cuando) }) as FieldValue;
@@ -199,5 +201,84 @@ describe('registrarAnotaciones', () => {
     const n = await registrarAnotaciones(ESCALA, borrado, AGENTE, 'Abel');
     expect(n).toBe(1);
     expect(insert.mock.calls[0][0][0].valor).toBe('');
+  });
+});
+
+/*
+ * Lo encontró la comprobación de la fase 2 el 21/12/2026: al abrir la escala
+ * de pruebas desde un segundo aparato, se reanotaron las once bodegas enteras
+ * con la firma de quien la abría. Con RLS como está hoy no podía pasar entre
+ * personas, pero la fase 5 abre la lectura y entonces habría puesto el nombre
+ * de quien abre la escala sobre el trabajo de quien la cargó.
+ */
+describe('nunca se firma el trabajo de otro', () => {
+  const conFirma = (id: string, quien?: string): FieldValue =>
+    ({ fieldDefinitionId: id, value: 'NIL', updatedAt: new Date(1000), updatedBy: quien }) as FieldValue;
+
+  it('un campo sin firma se puede anotar: no se le quita el nombre a nadie', () => {
+    expect(puedoFirmarlo(conFirma('a'), AGENTE)).toBe(true);
+  });
+
+  it('un campo mío se puede anotar', () => {
+    expect(puedoFirmarlo(conFirma('a', AGENTE), AGENTE)).toBe(true);
+  });
+
+  it('un campo de otro NO', () => {
+    expect(puedoFirmarlo(conFirma('a', OTRO), AGENTE)).toBe(false);
+  });
+
+  it('no se manda al servidor lo que escribió otro', async () => {
+    localStorage.clear();
+    insert.mockClear();
+    insert.mockResolvedValue({ error: null });
+    const n = await registrarAnotaciones(
+      ESCALA,
+      [campo('mío', 'NIL', 2000), { ...campo('suyo', 'NIL', 3000), updatedBy: OTRO }],
+      AGENTE,
+      'Abel',
+    );
+    expect(n).toBe(1);
+    const filas = insert.mock.calls[0][0];
+    expect(filas).toHaveLength(1);
+    expect(filas[0].campo).toBe('mío');
+  });
+
+  it('la marca pasa por encima de lo ajeno: saltárselo es una decisión, no un fallo', async () => {
+    localStorage.clear();
+    insert.mockResolvedValue({ error: null });
+    await registrarAnotaciones(
+      ESCALA,
+      [campo('mío', 'NIL', 2000), { ...campo('suyo', 'NIL', 9000), updatedBy: OTRO }],
+      AGENTE,
+      'Abel',
+    );
+    expect(marcaDeLaEscala(ESCALA)).toBe(9000);
+  });
+
+  it('si TODO es de otro no se llama al servidor, pero la marca avanza igual', async () => {
+    localStorage.clear();
+    insert.mockClear();
+    const n = await registrarAnotaciones(
+      ESCALA,
+      [{ ...campo('suyo', 'NIL', 5000), updatedBy: OTRO }],
+      AGENTE,
+      'Abel',
+    );
+    expect(n).toBe(0);
+    expect(insert).not.toHaveBeenCalled();
+    expect(marcaDeLaEscala(ESCALA)).toBe(5000);
+  });
+
+  it('si la inserción falla, la marca NO avanza ni siquiera por lo ajeno', async () => {
+    localStorage.clear();
+    insert.mockResolvedValue({ error: { message: 'no' } });
+    const n = await registrarAnotaciones(
+      ESCALA,
+      [campo('mío', 'NIL', 2000), { ...campo('suyo', 'NIL', 9000), updatedBy: OTRO }],
+      AGENTE,
+      'Abel',
+    );
+    expect(n).toBe(0);
+    expect(marcaDeLaEscala(ESCALA)).toBe(0);
   });
 });

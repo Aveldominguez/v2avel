@@ -90,6 +90,19 @@ export function marcaMasAlta(valores: FieldValue[], actual = 0): number {
 }
 
 /**
+ * Lo que este móvil puede firmar.
+ *
+ * Un campo sin firma se puede anotar: o es de antes de la fase 0, o se escribió
+ * sin sesión. Un campo firmado por OTRA persona no: anotarlo sería ponerle mi
+ * nombre al trabajo de un compañero, que es justo lo contrario de para lo que
+ * existe el registro. La base de datos tampoco lo dejaría —la política
+ * «firmar lo propio» exige `autor_id = auth.uid()`— así que el filtro aquí
+ * evita además una inserción entera rechazada por una sola fila ajena.
+ */
+export const puedoFirmarlo = (fv: FieldValue, yo: string): boolean =>
+  !fv.updatedBy || fv.updatedBy === yo;
+
+/**
  * Anota en el servidor lo que falte de esta escala.
  *
  * Devuelve cuántas filas se insertaron. No lanza nunca: en esta fase es un
@@ -108,8 +121,18 @@ export async function registrarAnotaciones(
   if (!isBackendReachable()) return 0;
 
   const marca = marcaDeLaEscala(escalaId);
-  const pendientes = camposPorAnotar(valores, marca);
-  if (pendientes.length === 0) return 0;
+  const candidatos = camposPorAnotar(valores, marca);
+  if (candidatos.length === 0) return 0;
+
+  // Saltarse lo ajeno no es un fallo, es una decisión: la marca pasa por
+  // encima igual. Si no pasara, un campo de un compañero más nuevo que todo lo
+  // mío dejaría la marca clavada debajo y cada guardado volvería a mandar lo
+  // que ya está anotado.
+  const pendientes = candidatos.filter((fv) => puedoFirmarlo(fv, autorId));
+  if (pendientes.length === 0) {
+    guardarMarca(escalaId, marcaMasAlta(candidatos, marca));
+    return 0;
+  }
 
   const dispositivo = nombreDelAparato();
   const filas: AnotacionNueva[] = pendientes.map((fv) => ({
@@ -132,6 +155,6 @@ export async function registrarAnotaciones(
     return 0;
   }
 
-  guardarMarca(escalaId, marcaMasAlta(pendientes, marca));
+  guardarMarca(escalaId, marcaMasAlta(candidatos, marca));
   return filas.length;
 }
