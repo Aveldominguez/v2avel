@@ -1235,3 +1235,28 @@ ajena tumbe la inserción entera.
 cotejo con datos reales dio cero discrepancias. El fallo sólo aparece con DOS
 aparatos, que es justo lo que la fase 1 no tenía cómo probar. Un modelo nuevo
 no se valida del todo hasta que se usa desde donde se va a usar.
+
+### Y los duplicados, en la v4.940
+
+Un móvil sin marca para esa escala le pregunta antes al servidor qué pares
+`(campo, hora)` tiene ya, y manda sólo lo que falte. Con marca no pregunta: la
+marca sólo avanza cuando la inserción entró, así que es de fiar.
+
+Se descartó la solución fácil —poner la marca a la hora más alta del servidor—
+porque pierde datos: un campo escrito sin cobertura a las 10:00 y todavía sin
+anotar desaparecería del registro si la marca saltara a las 10:05 por una
+anotación hecha desde otro aparato. Comparar par a par no se deja nada.
+
+La hora se compara en milisegundos, no en texto: el servidor la devuelve con su
+propio formato y dos textos distintos pueden ser el mismo instante.
+
+Comprobado en vivo el 21/12/2026 borrando la marca y volviendo a guardar:
+
+```
+sin marca:  1 GET (¿qué tienes ya?) + 1 POST de UNA fila   23 → 24
+con marca:  sin GET,                  1 POST de UNA fila   24 → 25
+```
+
+Antes del arreglo, el primer guardado metía doce filas. Siguen en la tabla los
+diez duplicados creados antes del arreglo; sólo se pueden quitar con SQL a
+mano, porque la tabla no tiene política de borrado a propósito.

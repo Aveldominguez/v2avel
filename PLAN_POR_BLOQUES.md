@@ -265,12 +265,10 @@ la escala `2fda8d7f`:
 Y encontró un fallo de la fase 1: ver «Firmar el trabajo de otro» en
 `HISTORIAL_DE_FALLOS.md`.
 
-**Pendiente de la fase 2:** el ruido de filas duplicadas cuando el mismo autor
-abre una escala desde un segundo aparato. No se pierde nada y el valor vigente
-no cambia —las filas son idénticas—, pero sobran. Se arregla guardando en
-memoria, al abrir la escala, los pares `(campo, anotado_en)` que el servidor ya
-tiene, y saltándose las coincidencias exactas: una petición por escala, sin
-migración y sin riesgo de dejarse nada sin anotar.
+Los duplicados entre aparatos **también están arreglados** (v4.940): sin marca,
+el móvil pregunta al servidor qué pares `(campo, hora)` tiene ya y manda sólo lo
+que falte. Comprobado en vivo borrando la marca y volviendo a guardar: un GET y
+un POST de **una fila**, donde antes entraban doce.
 
 ### Fase 3 — Bloque a bloque, y cada bloque su pantalla
 

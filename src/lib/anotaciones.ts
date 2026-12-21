@@ -90,6 +90,75 @@ export function marcaMasAlta(valores: FieldValue[], actual = 0): number {
 }
 
 /**
+ * Lo que el servidor YA tiene de una escala, para no mandarlo dos veces.
+ *
+ * La marca de agua vive en el almacén local, así que un aparato que nunca ha
+ * anotado esta escala no tiene ninguna y manda todo otra vez. Eso fue lo que
+ * pasó el 21/12/2026: once bodegas reanotadas, diez de ellas duplicados
+ * exactos (ver `HISTORIAL_DE_FALLOS.md`).
+ *
+ * Se arregla preguntando, no adivinando. Se piden los pares (campo, hora) que
+ * el servidor ya tiene y se saltan las coincidencias exactas. Por qué así y no
+ * poniendo la marca a la hora más alta del servidor: un campo escrito sin
+ * cobertura a las 10:00 y todavía sin anotar se perdería del registro si la
+ * marca saltara a las 10:05 por una anotación de otro aparato. Comparar par a
+ * par no se deja nada.
+ *
+ * Se compara en milisegundos, no en texto: el servidor devuelve la hora con su
+ * propio formato y dos textos distintos pueden ser el mismo instante.
+ */
+const yaAnotado = new Map<string, Set<string>>();
+
+/** Cuántas escalas se recuerdan a la vez. Una jornada no pasa de unas pocas. */
+const ESCALAS_EN_MEMORIA = 5;
+
+/** Techo de filas al preguntar. Una escala cargada entera no llega a cien. */
+export const TOPE_AL_PREGUNTAR = 5000;
+
+export const llaveDeAnotacion = (campo: string, cuando: number): string =>
+  `${campo}|${cuando}`;
+
+/** Para las pruebas y para cuando se cambia de escala. */
+export function olvidarLoYaAnotado(escalaId?: string): void {
+  if (escalaId) yaAnotado.delete(escalaId);
+  else yaAnotado.clear();
+}
+
+/**
+ * Qué tiene ya el servidor de esta escala. `null` si no se pudo preguntar.
+ *
+ * Un fallo NO se guarda en caché: Supabase devuelve el error en vez de
+ * lanzarlo, y dar por vacío lo que fue un fallo haría creer que no hay nada
+ * anotado justo cuando sí lo hay.
+ */
+export async function loYaAnotado(escalaId: string): Promise<Set<string> | null> {
+  const hay = yaAnotado.get(escalaId);
+  if (hay) return hay;
+
+  try {
+    const { data, error } = await supabase
+      .from('anotaciones')
+      .select('campo, anotado_en')
+      .eq('escala_id', escalaId)
+      .limit(TOPE_AL_PREGUNTAR);
+    if (error) return null;
+
+    const conocidas = new Set<string>();
+    for (const fila of data ?? []) {
+      conocidas.add(llaveDeAnotacion(fila.campo, Date.parse(fila.anotado_en)));
+    }
+    if (yaAnotado.size >= ESCALAS_EN_MEMORIA) {
+      const másVieja = yaAnotado.keys().next().value;
+      if (másVieja) yaAnotado.delete(másVieja);
+    }
+    yaAnotado.set(escalaId, conocidas);
+    return conocidas;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Lo que este móvil puede firmar.
  *
  * Un campo sin firma se puede anotar: o es de antes de la fase 0, o se escribió
@@ -128,7 +197,20 @@ export async function registrarAnotaciones(
   // encima igual. Si no pasara, un campo de un compañero más nuevo que todo lo
   // mío dejaría la marca clavada debajo y cada guardado volvería a mandar lo
   // que ya está anotado.
-  const pendientes = candidatos.filter((fv) => puedoFirmarlo(fv, autorId));
+  const míos = candidatos.filter((fv) => puedoFirmarlo(fv, autorId));
+
+  /*
+   * Sin marca, este aparato no sabe qué hay anotado de esta escala, así que se
+   * lo pregunta al servidor antes de mandar nada. Con marca no hace falta: la
+   * marca sólo avanza cuando la inserción entró, así que es de fiar.
+   */
+  const conocidas = marca === 0 ? await loYaAnotado(escalaId) : (yaAnotado.get(escalaId) ?? null);
+  const pendientes = conocidas
+    ? míos.filter(
+        (fv) => !conocidas.has(llaveDeAnotacion(fv.fieldDefinitionId, cuandoSeTocó(fv))),
+      )
+    : míos;
+
   if (pendientes.length === 0) {
     guardarMarca(escalaId, marcaMasAlta(candidatos, marca));
     return 0;
@@ -153,6 +235,13 @@ export async function registrarAnotaciones(
     if (error) return 0;
   } catch {
     return 0;
+  }
+
+  // Lo recién anotado pasa a estar «ya anotado» sin volver a preguntar.
+  if (conocidas) {
+    for (const fv of pendientes) {
+      conocidas.add(llaveDeAnotacion(fv.fieldDefinitionId, cuandoSeTocó(fv)));
+    }
   }
 
   guardarMarca(escalaId, marcaMasAlta(candidatos, marca));

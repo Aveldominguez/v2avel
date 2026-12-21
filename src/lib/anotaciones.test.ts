@@ -10,9 +10,21 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { FieldValue } from '@/types/turnaround';
 
 const insert = vi.fn();
-vi.mock('@/integrations/supabase/client', () => ({
-  supabase: { from: () => ({ insert }) },
-}));
+/** Lo que el servidor contesta cuando se le pregunta qué tiene ya anotado. */
+type Contestación = { data: unknown[] | null; error: { message: string } | null };
+const loQueHay = vi.fn((): Contestación => ({ data: [], error: null }));
+vi.mock('@/integrations/supabase/client', () => {
+  const cadena = () => {
+    const eslabón = {
+      insert: (...a: unknown[]) => insert(...a),
+      select: () => eslabón,
+      eq: () => eslabón,
+      limit: () => Promise.resolve(loQueHay()),
+    };
+    return eslabón;
+  };
+  return { supabase: { from: () => cadena() } };
+});
 
 const alcanzable = vi.fn(() => true);
 vi.mock('@/lib/backendReachability', () => ({
@@ -26,6 +38,9 @@ vi.mock('@/lib/cabeceraDelMovil', () => ({
 import {
   bloqueDelCampo,
   puedoFirmarlo,
+  llaveDeAnotacion,
+  loYaAnotado,
+  olvidarLoYaAnotado,
   camposPorAnotar,
   marcaMasAlta,
   marcaDeLaEscala,
@@ -119,8 +134,13 @@ describe('la marca de agua', () => {
 describe('registrarAnotaciones', () => {
   beforeEach(() => {
     localStorage.clear();
+    // La caché de «lo que el servidor ya tiene» vive en el módulo y
+    // sobreviviría de una prueba a otra.
+    olvidarLoYaAnotado();
     insert.mockReset();
     insert.mockResolvedValue({ error: null });
+    loQueHay.mockClear();
+    loQueHay.mockReturnValue({ data: [], error: null });
     alcanzable.mockReturnValue(true);
   });
 
@@ -212,6 +232,16 @@ describe('registrarAnotaciones', () => {
  * de quien abre la escala sobre el trabajo de quien la cargó.
  */
 describe('nunca se firma el trabajo de otro', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    olvidarLoYaAnotado();
+    insert.mockReset();
+    insert.mockResolvedValue({ error: null });
+    loQueHay.mockClear();
+    loQueHay.mockReturnValue({ data: [], error: null });
+    alcanzable.mockReturnValue(true);
+  });
+
   const conFirma = (id: string, quien?: string): FieldValue =>
     ({ fieldDefinitionId: id, value: 'NIL', updatedAt: new Date(1000), updatedBy: quien }) as FieldValue;
 
@@ -280,5 +310,127 @@ describe('nunca se firma el trabajo de otro', () => {
     );
     expect(n).toBe(0);
     expect(marcaDeLaEscala(ESCALA)).toBe(0);
+  });
+});
+
+/*
+ * El duplicado del 21/12/2026: abrir desde un segundo aparato reanotaba la
+ * escala entera porque la marca vive en el almacén local y allí no existía.
+ * Ahora, sin marca, se le pregunta al servidor qué tiene antes de mandar nada.
+ */
+describe('no mandar dos veces lo que el servidor ya tiene', () => {
+  const HORA = 1766217000000;
+
+  beforeEach(() => {
+    localStorage.clear();
+    olvidarLoYaAnotado();
+    insert.mockReset();
+    insert.mockResolvedValue({ error: null });
+    loQueHay.mockClear();
+    loQueHay.mockReturnValue({ data: [], error: null });
+    alcanzable.mockReturnValue(true);
+  });
+
+  const delServidor = (id: string, cuando: number) => ({
+    campo: id,
+    anotado_en: new Date(cuando).toISOString(),
+  });
+
+  it('la llave no depende de cómo escriba la hora el servidor', () => {
+    expect(llaveDeAnotacion('b11', Date.parse('2026-12-21T07:45:11+00:00')))
+      .toBe(llaveDeAnotacion('b11', Date.parse('2026-12-21T07:45:11.000Z')));
+  });
+
+  it('un aparato nuevo no reanota lo que ya está', async () => {
+    const campos = [campo('b11', 'NIL', HORA), campo('b12', 'NIL', HORA + 1000)];
+    loQueHay.mockReturnValue({
+      data: [delServidor('b11', HORA), delServidor('b12', HORA + 1000)],
+      error: null,
+    });
+    const n = await registrarAnotaciones(ESCALA, campos, AGENTE, 'Abel');
+    expect(n).toBe(0);
+    expect(insert).not.toHaveBeenCalled();
+    // La marca se pone al día igual: no hay nada pendiente de verdad.
+    expect(marcaDeLaEscala(ESCALA)).toBe(HORA + 1000);
+  });
+
+  it('manda sólo lo que falta, no la escala entera', async () => {
+    const campos = [
+      campo('b11', 'NIL', HORA),
+      campo('b12', 'NIL', HORA + 1000),
+      campo('b51', '7BG', HORA + 9000),
+    ];
+    loQueHay.mockReturnValue({
+      data: [delServidor('b11', HORA), delServidor('b12', HORA + 1000)],
+      error: null,
+    });
+    const n = await registrarAnotaciones(ESCALA, campos, AGENTE, 'Abel');
+    expect(n).toBe(1);
+    expect(insert.mock.calls[0][0]).toHaveLength(1);
+    expect(insert.mock.calls[0][0][0].campo).toBe('b51');
+  });
+
+  it('una corrección del mismo campo a otra hora SÍ se manda', async () => {
+    loQueHay.mockReturnValue({ data: [delServidor('b33', HORA)], error: null });
+    const n = await registrarAnotaciones(
+      ESCALA, [campo('b33', '3DAA 2BG DAA', HORA + 61000)], AGENTE, 'Abel',
+    );
+    expect(n).toBe(1);
+    expect(insert.mock.calls[0][0][0].valor).toBe('3DAA 2BG DAA');
+  });
+
+  it('con marca no se le pregunta al servidor: la marca es de fiar', async () => {
+    guardarMarca(ESCALA, HORA);
+    await registrarAnotaciones(ESCALA, [campo('b51', '7BG', HORA + 1000)], AGENTE, 'Abel');
+    expect(loQueHay).not.toHaveBeenCalled();
+    expect(insert).toHaveBeenCalledTimes(1);
+  });
+
+  it('si no se puede preguntar, se manda igual antes que perder la anotación', async () => {
+    loQueHay.mockReturnValue({ data: null, error: { message: 'sin red' } });
+    const n = await registrarAnotaciones(ESCALA, [campo('b11', 'NIL', HORA)], AGENTE, 'Abel');
+    expect(n).toBe(1);
+  });
+
+  it('un fallo al preguntar NO se guarda en caché: se reintenta', async () => {
+    loQueHay.mockReturnValue({ data: null, error: { message: 'sin red' } });
+    expect(await loYaAnotado(ESCALA)).toBe(null);
+    loQueHay.mockReturnValue({ data: [delServidor('b11', HORA)], error: null });
+    expect((await loYaAnotado(ESCALA))?.size).toBe(1);
+  });
+
+  it('sólo se pregunta una vez por escala', async () => {
+    loQueHay.mockClear();
+    loQueHay.mockReturnValue({ data: [], error: null });
+    await loYaAnotado(ESCALA);
+    await loYaAnotado(ESCALA);
+    expect(loQueHay).toHaveBeenCalledTimes(1);
+  });
+
+  it('lo recién anotado pasa a estar ya anotado sin volver a preguntar', async () => {
+    const uno = [campo('b11', 'NIL', HORA)];
+    await registrarAnotaciones(ESCALA, uno, AGENTE, 'Abel');
+    expect(insert).toHaveBeenCalledTimes(1);
+
+    // Mismo campo, misma hora, con la marca borrada como si se limpiara el
+    // almacén: ya no se vuelve a mandar.
+    localStorage.clear();
+    insert.mockClear();
+    const n = await registrarAnotaciones(ESCALA, uno, AGENTE, 'Abel');
+    expect(n).toBe(0);
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it('las once bodegas del 21/12 no se duplican desde el segundo aparato', async () => {
+    const bodegas = Array.from({ length: 11 }, (_, i) =>
+      campo(`wizz-hold-a3211${i}`, 'NIL', HORA + i * 1000),
+    );
+    loQueHay.mockReturnValue({
+      data: bodegas.map((b) => delServidor(b.fieldDefinitionId, b.updatedAt.getTime())),
+      error: null,
+    });
+    const n = await registrarAnotaciones(ESCALA, bodegas, AGENTE, 'Pruebas');
+    expect(n).toBe(0);
+    expect(insert).not.toHaveBeenCalled();
   });
 });
