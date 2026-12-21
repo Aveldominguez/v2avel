@@ -1,5 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useMyProfile } from '@/hooks/useMyProfile';
+import { registrarAnotaciones } from '@/lib/anotaciones';
+import { useAnotacionesEnVivo } from '@/hooks/useAnotacionesEnVivo';
+import { quienFirma } from '@/lib/autoria';
+import { getFieldsByAirline } from '@/data/fieldDefinitions';
 import { useNavigate, useParams } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { useAppUpdate } from '@/hooks/useAppUpdate';
@@ -89,6 +93,38 @@ const TurnaroundForm: React.FC = () => {
   const [matricula, setMatricula] = useState('');
   // Firma la hoja de Control de Rampa como capataz.
   const { displayName: nombreCapataz } = useMyProfile();
+
+  // Lo que `anotarBloques` necesita saber, siempre al día. Ver abajo.
+  const aerolineaParaAnotar = useRef<AirlineCode>('WIZZ');
+  const nombreParaAnotar = useRef<string | null>(null);
+
+  /*
+   * El canal de tiempo real de esta escala. Encendido y callado: de momento
+   * sólo deja en el diario lo que llegue de otro móvil. Ver el hook.
+   */
+  useAnotacionesEnVivo(id);
+
+  useEffect(() => {
+    aerolineaParaAnotar.current = selectedAirline;
+    nombreParaAnotar.current = nombreCapataz || null;
+  }, [selectedAirline, nombreCapataz]);
+
+  /*
+   * Fase 1 de PLAN_POR_BLOQUES.md: además del JSON de siempre, cada campo
+   * tocado deja su fila en `anotaciones`, con su autor y la hora del móvil.
+   *
+   * Se lanza sin esperarla a propósito. En esta fase el registro es un testigo
+   * en paralelo, no la verdad, así que no puede retrasar ni romper el guardado
+   * que sí cuenta: si falla, no avanza su marca y lo reintenta en el siguiente.
+   */
+  const anotarBloques = useCallback((escalaId: string, valores: FieldValue[]) => {
+    // Por referencia y no por cierre: los guardados de abajo son callbacks de
+    // larga vida, y si capturasen esta función se quedarían con la aerolínea
+    // que hubiera al crearse. El bloque de un campo se decide con la de ahora.
+    const aerolinea = aerolineaParaAnotar.current;
+    const equipaje = new Set(getFieldsByAirline(aerolinea).map((f) => f.id));
+    void registrarAnotaciones(escalaId, valores, quienFirma(), nombreParaAnotar.current, equipaje);
+  }, []);
   // El coordinador se escribe desde la cabecera, no desde la rejilla de horas.
   const [showCoordinador, setShowCoordinador] = useState(false);
   const [coordinadorBorrador, setCoordinadorBorrador] = useState('');
@@ -803,6 +839,7 @@ const TurnaroundForm: React.FC = () => {
         horasEnServidor.current = finalTimes;
         setLastSaved(new Date());
         hasUnsavedChanges.current = false;
+        anotarBloques(id, safeFvs);
         // Don't clear draft on auto-save; keep as safety net until explicit manual save
       } catch (err) {
         console.warn('Auto-save to server failed, queuing offline:', err);
@@ -970,6 +1007,7 @@ const TurnaroundForm: React.FC = () => {
             clearDraft(id);
             setSinConfirmar(false);
             marcarGuardado('servidor');
+            anotarBloques(id, safeFvs);
           }
         } else {
           const created = await createTurnaround(flightNumber, safeDate, selectedAirline, finalTimes, safeFvs, observations.trim());
@@ -991,6 +1029,7 @@ const TurnaroundForm: React.FC = () => {
           clearDraft();
           savedAndNavigating.current = true;
           if (created) {
+            anotarBloques(created.id, safeFvs);
             navigate(`/turnaround/${created.id}`, { replace: true });
           } else {
             navigate('/', { replace: true });

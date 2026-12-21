@@ -12,6 +12,24 @@ import { APP_VERSION } from '@/config/version';
  * Nada de esto identifica a nadie: ni cuenta, ni nombre, ni posición. Sólo
  * qué software estaba corriendo.
  */
+/**
+ * Qué aparato es, en una línea corta: «iPhone 18.7», «Android 15»,
+ * «escritorio». No identifica a nadie: sólo dice qué software corre.
+ *
+ * Lo usan la cabecera del reporte y cada anotación del registro por bloques,
+ * para poder cruzar una anotación rara con el diario del móvil que la escribió.
+ */
+export function nombreDelAparato(): string {
+  try {
+    const ua = navigator.userAgent;
+    const movil = /iPhone|iPad|Android/.exec(ua)?.[0] ?? 'escritorio';
+    const so = /(?:Android|CPU(?: iPhone)? OS)[ _](\d+[._]?\d*)/.exec(ua)?.[1]?.replace('_', '.');
+    return `${movil}${so ? ` ${so}` : ''}`;
+  } catch {
+    return 'desconocido';
+  }
+}
+
 export function cabeceraDelMovil(): string {
   const l: string[] = [];
   l.push(`versión de la app: v${APP_VERSION}`);
@@ -34,10 +52,7 @@ export function cabeceraDelMovil(): string {
   } catch { /* da igual */ }
 
   try {
-    const ua = navigator.userAgent;
-    const movil = /iPhone|iPad|Android/.exec(ua)?.[0] ?? 'escritorio';
-    const so = /(?:Android|CPU(?: iPhone)? OS)[ _](\d+[._]?\d*)/.exec(ua)?.[1]?.replace('_', '.');
-    l.push(`móvil: ${movil}${so ? ` ${so}` : ''}`);
+    l.push(`móvil: ${nombreDelAparato()}`);
   } catch { /* da igual */ }
 
   try {

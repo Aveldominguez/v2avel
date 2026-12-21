@@ -76,10 +76,16 @@ anotaciones
   valor         text
   autor_id      uuid      por defecto auth.uid() — no lo pone el móvil
   autor_nombre  text      el display_name del perfil, congelado al escribir
-  creado_en     timestamptz por defecto now()
+  creado_en     timestamptz cuándo llegó al servidor
+  anotado_en    timestamptz cuándo lo escribió el agente en su móvil
   anula_a       uuid null → anotaciones(id), si es una corrección
   dispositivo   text null  para cruzar con el diario cuando algo falle
 ```
+
+`anotado_en` y `creado_en` no son lo mismo y la diferencia importa: con la cola
+sin conexión pueden ir horas entre una y otra. **Qué valor vale lo decide
+`anotado_en`**, la hora del móvil, porque lo que el agente escribió después es
+lo que manda, llegue cuando llegue.
 
 Lo que sale de ahí, casi de regalo:
 
@@ -121,6 +127,8 @@ Cada una se publica sola y no rompe lo anterior. Ninguna empieza sin aprobar.
 
 ### Fase 0 — Que el autor empiece a acumularse (sin tocar la base de datos)
 
+**Hecha y publicada el 20/12/2026 (v4.936).**
+
 Rellenar `updatedBy` con el id de quien escribe, en los dos únicos sitios donde
 se construye un `FieldValue`: `AirlineTabs.handleFieldChange` y
 `AirEstWeightBalance`. El id se toma de un firmante que el proveedor de sesión
@@ -135,12 +143,40 @@ En la fase 1 lo pone la base de datos.
 
 ### Fase 1 — La tabla, los permisos y el tiempo real, escribiendo en paralelo
 
-- Migración con la tabla `anotaciones`, sus índices y sus políticas.
+**Hecha el 21/12/2026 (v4.937). Falta ejecutar la migración.**
+
+- Migración con la tabla `anotaciones`, sus índices y sus políticas:
+  `supabase/migrations/20261221090000_anotaciones_por_bloque.sql`. **A ejecutar
+  a mano.** Hasta que no se ejecute, la app intenta anotar, la base de datos lo
+  rechaza y no pasa nada más: el guardado de siempre sigue igual.
 - Cada guardado de campo **inserta su anotación y además sigue escribiendo el
-  bloque de siempre**. Doble escritura: para los agentes no cambia nada.
-- Realtime encendido pero sin pintar nada todavía.
-- Objetivo de la fase: acumular datos reales y comprobar que las dos escrituras
-  coinciden campo por campo, con una comprobación que lo diga.
+  bloque de siempre** (`src/lib/anotaciones.ts`). Para los agentes no cambia
+  nada.
+- Realtime encendido y callado (`src/hooks/useAnotacionesEnVivo.ts`): lo que
+  llegue de otro móvil se deja en el diario, sin pintar nada. Suscribirse es la
+  mitad difícil; pintar es la fácil.
+- La comprobación de que las dos escrituras coinciden está en
+  `src/utils/cotejarAnotaciones.ts`.
+
+**Qué cubre esta fase y qué no.** Sólo lo que hoy vive en `field_values`: los
+bloques `bodegas`, `equipaje` y `pesos`. Las horas van en su propia columna
+(`times`) y los equipos, el personal y la meteo ya tienen sus propias tablas;
+esos entran en la fase 3.
+
+**Cómo sabe qué anotar, sin guardar un «antes».** Comparar con una copia
+anterior es justo lo que ya falla hoy: dos móviles con copias distintas. Como
+cada campo lleva su `updatedAt`, basta con una marca de agua por escala en el
+móvil y mandar lo que sea más nuevo. Si la inserción falla, **la marca no
+avanza** y se reintenta en el siguiente guardado. Eso es lo que está probado con
+más cuidado: que un error de Supabase —que llega devuelto, no lanzado— no mueva
+la marca y se lleve por delante las anotaciones de esos campos para siempre.
+
+### Para cerrar la fase 1
+
+1. Ejecutar la migración.
+2. Trabajar una escala normal.
+3. Cotejar las dos escrituras con datos reales y que no salga ninguna
+   discrepancia.
 
 Borrador de la migración (a ejecutar a mano, no se crea todavía):
 
