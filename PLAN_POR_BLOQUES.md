@@ -219,7 +219,7 @@ create policy "leer las de mis escalas" on public.anotaciones
 -- Nadie modifica ni borra una anotación: el registro es sólo de inserción.
 ```
 
-### Fase 2 — Leer de la tabla nueva en un solo bloque
+### Fase 2 — Leer de la tabla nueva en un solo bloque — ESCRITA (v4.938)
 
 Bodegas, que es el más pesado (529 compartimentos definidos en
 `src/data/compartmentDefinitions.ts`). Se pinta desde `anotaciones`, con el
@@ -228,6 +228,32 @@ nombre del autor al lado de cada valor que no sea tuyo.
 - Detrás de un interruptor: si algo sale raro en jornada, se vuelve al bloque
   JSON sin publicar nada.
 - Aquí se ve por primera vez el comportamiento de blog.
+
+| Qué | Dónde |
+|---|---|
+| El interruptor, con apagado por defecto | `src/lib/interruptores.ts` |
+| Encenderlo y apagarlo desde el móvil | `src/components/admin/InterruptoresCard.tsx` |
+| Leer el bloque y escuchar lo que llegue | `src/hooks/useBodegasDelRegistro.ts` |
+| Mezclar registro y pantalla, y firmar | `src/lib/bodegasDelRegistro.ts` |
+| Pintar el nombre bajo el campo | `src/components/turnaround/CompartmentsTable.tsx` |
+
+**La regla que sostiene la fase: la anotación sólo gana si es más nueva que lo
+que hay en pantalla.** Nunca al revés. Lo que el agente acaba de teclear y
+todavía no se ha anotado es más nuevo que cualquier anotación anterior, así que
+no se lo pisa nada; y a la misma hora empata y se queda lo de pantalla, porque
+una anotación y el `updatedAt` de su campo salen del mismo toque.
+
+La mezcla es sólo para PINTAR. Lo que se guarda sigue saliendo de `fieldValues`:
+si la mezcla entrara en la escritura, una fila que llegara a destiempo acabaría
+guardada como si la hubiera tecleado este móvil.
+
+**Interruptor de aparato, no de cuenta.** Vive en el almacén local. El móvil que
+dé problemas se apaga solo, sin tocar a los demás y sin necesitar cobertura para
+bajarse una versión nueva — que es justo lo que no hay cuando hace falta.
+
+Cerrados en código y pruebas (1.080 pruebas en 98 ficheros, tipos y compilación
+limpios). **Pendiente: la comprobación contra el servidor con el interruptor
+encendido.** La sesión del usuario de pruebas caducó antes de poder hacerla.
 
 ### Fase 3 — Bloque a bloque, y cada bloque su pantalla
 

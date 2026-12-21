@@ -35,6 +35,7 @@ import { RecuperarDatosCard } from '@/components/admin/RecuperarDatosCard';
 import { MeteoPendienteCard } from '@/components/admin/MeteoPendienteCard';
 import { EspacioFotosCard } from '@/components/admin/EspacioFotosCard';
 import { MudarFotosCard } from '@/components/admin/MudarFotosCard';
+import { InterruptoresCard } from '@/components/admin/InterruptoresCard';
 
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -422,6 +423,8 @@ const AdminPanel: React.FC = () => {
 
         <EspacioFotosCard />
         <MudarFotosCard />
+
+        <InterruptoresCard />
 
         {/* ARION Sync Management */}
         <Card className="card-operational">

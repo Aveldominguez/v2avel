@@ -10,6 +10,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Luggage } from 'lucide-react';
 import { sumNumericTokens, firstNumericToken } from '@/utils/sumCargoUnits';
 import { quienFirma } from '@/lib/autoria';
+import { useBodegasDelRegistro } from '@/hooks/useBodegasDelRegistro';
+import { mezclarConElRegistro } from '@/lib/bodegasDelRegistro';
 
 interface AirlineTabsProps {
   airline: AirlineCode;
@@ -17,6 +19,8 @@ interface AirlineTabsProps {
   fieldValues: FieldValue[];
   onChange: (values: FieldValue[]) => void;
   disabled?: boolean;
+  /** La escala, para leer sus bodegas del registro (fase 2). */
+  escalaId?: string;
 }
 
 export const AirlineTabs: React.FC<AirlineTabsProps> = ({
@@ -24,10 +28,26 @@ export const AirlineTabs: React.FC<AirlineTabsProps> = ({
   aircraftModel,
   fieldValues,
   onChange,
-  disabled = false
+  disabled = false,
+  escalaId,
 }) => {
   const airlineInfo = AIRLINES.find(a => a.code === airline);
   const compartments = getCompartmentsByAirline(airline, aircraftModel);
+
+  /*
+   * Fase 2: las bodegas se pintan desde el registro.
+   *
+   * La mezcla es SÓLO para pintar. `handleFieldChange` sigue partiendo de
+   * `fieldValues`, el estado de verdad, porque en esta fase el JSON todavía es
+   * lo que se guarda: si la mezcla entrara en la escritura, una fila que
+   * llegara a destiempo acabaría guardada como si la hubiera tecleado este
+   * móvil.
+   */
+  const registro = useBodegasDelRegistro(escalaId);
+  const { valores: valoresAPintar, firmas } = React.useMemo(
+    () => mezclarConElRegistro(fieldValues, registro.vigentes, quienFirma()),
+    [fieldValues, registro.vigentes],
+  );
 
   const handleFieldChange = (fieldId: string | string[], value: string | string[], previousValue?: string | null | (string | null | undefined)[]) => {
     // Support batch updates: if fieldId is an array, apply all changes at once
@@ -69,7 +89,7 @@ export const AirlineTabs: React.FC<AirlineTabsProps> = ({
   const totalBodegas = React.useMemo(() => {
     if (!compartments.length) return 0;
     const leerCampo = (id: string): string =>
-      fieldValues.find((fv) => fv.fieldDefinitionId === id)?.value || '';
+      valoresAPintar.find((fv) => fv.fieldDefinitionId === id)?.value || '';
     const ids = new Set<string>();
     const contentIds = new Set<string>();
     const extraPrefixes: string[] = [];
@@ -91,7 +111,7 @@ export const AirlineTabs: React.FC<AirlineTabsProps> = ({
       if (comp.holdStyle !== 'ita' && comp.expandable) extraPrefixes.push(`${comp.id}-extra-`);
     });
     let total = 0;
-    fieldValues.forEach((fv) => {
+    valoresAPintar.forEach((fv) => {
       if (ids.has(fv.fieldDefinitionId) || extraPrefixes.some((p) => fv.fieldDefinitionId.startsWith(p))) {
         total += sumNumericTokens(fv.value || '');
       } else if (contentIds.has(fv.fieldDefinitionId)) {
@@ -99,7 +119,7 @@ export const AirlineTabs: React.FC<AirlineTabsProps> = ({
       }
     });
     return total;
-  }, [compartments, fieldValues]);
+  }, [compartments, valoresAPintar]);
 
   return (
     <Card className="card-operational">
@@ -114,12 +134,24 @@ export const AirlineTabs: React.FC<AirlineTabsProps> = ({
               <p className="text-sm text-muted-foreground truncate">{airlineInfo?.name}</p>
             </div>
           </div>
-          {totalBodegas > 0 && (
-            <div className="flex flex-col items-end shrink-0">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Total en bodegas</span>
-              <span className="font-mono font-bold text-xl text-primary leading-tight">{totalBodegas}</span>
-            </div>
-          )}
+          <div className="flex flex-col items-end shrink-0 gap-0.5">
+            {registro.cargado && (
+              /*
+               * Que se vea de dónde sale lo que hay en pantalla. Con el
+               * interruptor encendido, decirlo no es un adorno: si algo no
+               * cuadra en jornada, esto es lo primero que hay que mirar.
+               */
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-primary">
+                registro · {registro.anotaciones}
+              </span>
+            )}
+            {totalBodegas > 0 && (
+              <>
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Total en bodegas</span>
+                <span className="font-mono font-bold text-xl text-primary leading-tight">{totalBodegas}</span>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
@@ -133,7 +165,7 @@ export const AirlineTabs: React.FC<AirlineTabsProps> = ({
         ) : compartments.length > 0 ? (
           <>
             {/* Sky Express: show compartments inline, codes in dialog */}
-            <CompartmentsTable compartments={compartments} values={fieldValues} onChange={handleFieldChange} disabled={disabled} airline={airline} />
+            <CompartmentsTable compartments={compartments} values={valoresAPintar} onChange={handleFieldChange} disabled={disabled} airline={airline} firmas={firmas} />
             {airline !== 'FEDEX' && airline !== 'AMAZON' && (
               <ComoditysDialog
                 fields={getFieldsByAirline(airline)}

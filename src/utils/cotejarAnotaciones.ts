@@ -32,9 +32,15 @@ export interface Discrepancia {
   enElRegistro?: string;
 }
 
-/** El valor vigente de cada campo según el registro. */
-export function valoresVigentes(anotaciones: AnotacionLeida[]): Map<string, AnotacionLeida> {
-  const porCampo = new Map<string, AnotacionLeida>();
+/**
+ * El valor vigente de cada campo según el registro.
+ *
+ * Genérica para que quien lea más columnas que el cotejo (el autor, por
+ * ejemplo) no las pierda por el camino: «la más reciente gana» se escribe una
+ * sola vez y la usan los dos.
+ */
+export function valoresVigentes<T extends AnotacionLeida>(anotaciones: T[]): Map<string, T> {
+  const porCampo = new Map<string, T>();
   for (const a of anotaciones) {
     const hay = porCampo.get(a.campo);
     if (!hay || Date.parse(a.anotado_en) > Date.parse(hay.anotado_en)) {

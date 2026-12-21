@@ -1754,6 +1754,7 @@ const TurnaroundForm: React.FC = () => {
             aircraftModel={aircraftModel}
             fieldValues={fieldValues}
             onChange={setFieldValues}
+            escalaId={id}
           />
         )}
         </div>

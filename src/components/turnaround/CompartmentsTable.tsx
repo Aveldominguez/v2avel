@@ -32,6 +32,11 @@ interface CompartmentsTableProps {
   onChange: (holdId: string, value: string, previousValue?: string | null) => void;
   disabled?: boolean;
   airline?: AirlineCode;
+  /**
+   * Campo → nombre de quien lo escribió, sólo cuando es de otra persona.
+   * Fase 2 de PLAN_POR_BLOQUES.md; vacío mientras el interruptor esté apagado.
+   */
+  firmas?: Map<string, string>;
 }
 
 const DEFAULT_EXTRA_FIELDS = 5;
@@ -43,6 +48,7 @@ export const CompartmentsTable: React.FC<CompartmentsTableProps> = ({
   onChange,
   disabled = false,
   airline,
+  firmas,
 }) => {
   const showNilButton = airline !== 'FEDEX';
   const [extraFieldCounts, setExtraFieldCounts] = useState<Record<string, number>>({});
@@ -112,6 +118,22 @@ export const CompartmentsTable: React.FC<CompartmentsTableProps> = ({
     requestAnimationFrame(() => {
       el.setSelectionRange(restorePos, restorePos);
     });
+  };
+
+  /*
+   * Quién escribió este valor, cuando no fuiste tú.
+   *
+   * Se pinta debajo del campo y no al lado: al lado empuja el campo y en un
+   * móvil el contenido de una bodega ya va justo de ancho.
+   */
+  const renderFirma = (holdId: string) => {
+    const quien = firmas?.get(holdId);
+    if (!quien) return null;
+    return (
+      <p className="text-[11px] leading-tight text-muted-foreground mt-0.5">
+        anotado por <span className="font-semibold text-foreground/70">{quien}</span>
+      </p>
+    );
   };
 
   const getValue = (holdId: string): string =>
@@ -338,6 +360,7 @@ export const CompartmentsTable: React.FC<CompartmentsTableProps> = ({
           placeholder="Contenido bodega"
           className="h-9 font-mono text-base bg-input border-border focus:border-primary focus:ring-1 focus:ring-primary/30"
         />
+        {renderFirma(contentFieldId)}
       </div>
     );
   };
@@ -462,6 +485,17 @@ export const CompartmentsTable: React.FC<CompartmentsTableProps> = ({
     );
   };
 
+  /* Igual que la anterior, pero con la firma debajo del campo. */
+  const renderHoldInputConFirma = (hold: { id: string; label: string }) => {
+    if (!firmas?.has(hold.id)) return renderHoldInput(hold);
+    return (
+      <div key={hold.id}>
+        {renderHoldInput(hold)}
+        <div className="pl-[6.75rem]">{renderFirma(hold.id)}</div>
+      </div>
+    );
+  };
+
   const renderPairedHold = (entry: HoldEntry, idx: number) => {
     if (!isPairedHold(entry)) return null;
     const leftVal = getValue(entry.left.id);
@@ -485,6 +519,7 @@ export const CompartmentsTable: React.FC<CompartmentsTableProps> = ({
             />
             {renderNilButton(entry.left.id)}
           </div>
+          {renderFirma(entry.left.id)}
         </div>
         <div className="flex flex-col gap-1">
           <label className="text-sm font-bold text-center text-foreground/80">
@@ -501,6 +536,7 @@ export const CompartmentsTable: React.FC<CompartmentsTableProps> = ({
             />
             {renderNilButton(entry.right.id)}
           </div>
+          {renderFirma(entry.right.id)}
         </div>
       </div>
     );
@@ -582,7 +618,7 @@ export const CompartmentsTable: React.FC<CompartmentsTableProps> = ({
                   ? renderSplitHold(hold, comp.airline)
                   : isPairedHold(hold)
                     ? renderPairedHold(hold, idx)
-                    : renderHoldInput(hold);
+                    : renderHoldInputConFirma(hold);
               })}
               {comp.expandable && renderExpandableFields(comp)}
               {(() => {

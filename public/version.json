@@ -1,7 +1,8 @@
 {
-  "version": "4.937",
+  "version": "4.938",
   "changelog": [
-    "Sigue el trabajo para que varias personas puedan rellenar la misma escala a la vez. Desde esta versión, además de guardarse como siempre, cada campo que se escribe deja su propia anotación con quién lo escribió y a qué hora. En pantalla no cambia nada todavía.",
-    "Si no hay servidor no se intenta anotar y se reintenta en el siguiente guardado, así que no estorba cuando falla la cobertura ni se pierde nada por el camino."
+    "Las bodegas ya se pueden pintar desde el registro de anotaciones en vez de desde la escala entera, con el nombre de quien escribió cada valor que no sea tuyo. Viene APAGADO: se enciende en Administración → Interruptores de fase.",
+    "Lo que estás escribiendo nunca se pisa: una anotación sólo cambia lo que hay en pantalla si es más nueva que lo último que tocaste.",
+    "El interruptor es de este móvil y se apaga al instante, sin descargar nada: si algo no cuadra en jornada, se apaga y la app vuelve al comportamiento de siempre."
   ]
 }
