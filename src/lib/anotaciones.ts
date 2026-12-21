@@ -126,11 +126,7 @@ export async function registrarAnotaciones(
   try {
     // Ojo: Supabase no lanza el error, lo devuelve. Si no se mira, se daría por
     // anotado algo que la base de datos rechazó y la marca avanzaría encima.
-    // La tabla es nueva y los tipos de Supabase se generan de la base de datos,
-    // así que todavía no la conocen. Mismo apaño que `standalone_reports` en su
-    // día; se quita al regenerar los tipos tras correr la migración.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { error } = await (supabase as any).from('anotaciones').insert(filas);
+    const { error } = await supabase.from('anotaciones').insert(filas);
     if (error) return 0;
   } catch {
     return 0;

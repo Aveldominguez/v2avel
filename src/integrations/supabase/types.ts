@@ -162,6 +162,48 @@ export type Database = {
         }
         Relationships: []
       }
+      anotaciones: {
+        Row: {
+          anotado_en: string
+          anula_a: string | null
+          autor_id: string
+          autor_nombre: string | null
+          bloque: string
+          campo: string
+          creado_en: string
+          dispositivo: string | null
+          escala_id: string
+          id: string
+          valor: string
+        }
+        Insert: {
+          anotado_en?: string
+          anula_a?: string | null
+          autor_id?: string
+          autor_nombre?: string | null
+          bloque: string
+          campo: string
+          creado_en?: string
+          dispositivo?: string | null
+          escala_id: string
+          id?: string
+          valor?: string
+        }
+        Update: {
+          anotado_en?: string
+          anula_a?: string | null
+          autor_id?: string
+          autor_nombre?: string | null
+          bloque?: string
+          campo?: string
+          creado_en?: string
+          dispositivo?: string | null
+          escala_id?: string
+          id?: string
+          valor?: string
+        }
+        Relationships: []
+      }
       arion_config: {
         Row: {
           id: string
