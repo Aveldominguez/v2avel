@@ -1203,3 +1203,35 @@ unitarias, no contra el servidor.
 Quedan en la base de datos, bajo el usuario de pruebas, la escala
 `2fda8d7f-77b5-40bf-a161-1f0294ead11a` y sus doce anotaciones. Las anotaciones
 no se pueden borrar desde la app, a propósito: hace falta un SQL a mano.
+
+## Firmar el trabajo de otro (21/12/2026)
+
+Lo encontró la comprobación de la fase 2 contra el servidor, no una prueba
+unitaria: al abrir la escala de pruebas desde un segundo aparato, el guardado
+reanotó las once bodegas enteras.
+
+```
+wizz-hold-a32111  "NIL"  anotado 07:45:11  creado 07:45:49  Android 14
+wizz-hold-a32111  "NIL"  anotado 07:45:11  creado 13:30:44  escritorio   ← duplicado
+```
+
+Diez filas duplicadas exactas y una sola nueva de verdad. La causa inmediata
+es la marca de agua, que vive en el almacén local y por tanto no existe en un
+aparato que nunca ha anotado esa escala.
+
+Eso por sí solo es ruido. **Lo grave era la firma:** `registrarAnotaciones`
+ponía como autor a quien está guardando, no a quien escribió el campo. Hoy no
+podía pasar entre personas porque RLS esconde las escalas ajenas, pero la fase
+5 abre la lectura: a partir de ahí, abrir la escala de un compañero le habría
+puesto tu nombre a su trabajo, y la fase 2 lo pintaría en pantalla con todas
+las letras. Es exactamente lo contrario de para lo que existe el registro.
+
+Arreglado en v4.939: un campo firmado por otra persona no se anota nunca. La
+base de datos tampoco lo habría dejado —la política «firmar lo propio» exige
+`autor_id = auth.uid()`—, así que el filtro evita además que una sola fila
+ajena tumbe la inserción entera.
+
+**Lo que enseña:** las pruebas unitarias de la fase 1 pasaban todas, y el
+cotejo con datos reales dio cero discrepancias. El fallo sólo aparece con DOS
+aparatos, que es justo lo que la fase 1 no tenía cómo probar. Un modelo nuevo
+no se valida del todo hasta que se usa desde donde se va a usar.

@@ -251,9 +251,26 @@ guardada como si la hubiera tecleado este móvil.
 dé problemas se apaga solo, sin tocar a los demás y sin necesitar cobertura para
 bajarse una versión nueva — que es justo lo que no hay cuando hace falta.
 
-Cerrados en código y pruebas (1.080 pruebas en 98 ficheros, tipos y compilación
-limpios). **Pendiente: la comprobación contra el servidor con el interruptor
-encendido.** La sesión del usuario de pruebas caducó antes de poder hacerla.
+**Comprobada contra el servidor el 21/12/2026** con el usuario de pruebas, en
+la escala `2fda8d7f`:
+
+| Comprobación | Resultado |
+|---|---|
+| Apagado | sin chip, sin firmas, **cero peticiones** a `anotaciones` |
+| Encendido | **una sola** petición, chip `registro · 12` |
+| Las once bodegas | idénticas, bodega 33 con `3DAA 2BG DAA`, total 5 |
+| Escribir encima (`7BG FASE2`) | **no se pisó**: el registro tenía `NIL` más viejo |
+| El interruptor del panel | guarda `sí` y la pantalla cambia sin recargar |
+
+Y encontró un fallo de la fase 1: ver «Firmar el trabajo de otro» en
+`HISTORIAL_DE_FALLOS.md`.
+
+**Pendiente de la fase 2:** el ruido de filas duplicadas cuando el mismo autor
+abre una escala desde un segundo aparato. No se pierde nada y el valor vigente
+no cambia —las filas son idénticas—, pero sobran. Se arregla guardando en
+memoria, al abrir la escala, los pares `(campo, anotado_en)` que el servidor ya
+tiene, y saltándose las coincidencias exactas: una petición por escala, sin
+migración y sin riesgo de dejarse nada sin anotar.
 
 ### Fase 3 — Bloque a bloque, y cada bloque su pantalla
 
