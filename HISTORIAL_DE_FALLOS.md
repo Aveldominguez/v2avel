@@ -1314,3 +1314,61 @@ Y una lección de método que vale para todo el diario: **el silencio también e
 un dato**. Lo que delató el falso positivo no fue ninguna línea, fue la
 ausencia de las líneas que un episodio real habría escrito. Por eso se añadió
 el aviso cada 30 s en la v4.935 — y por eso valía la pena.
+
+---
+
+## Guardar bloqueado por una foto a medias (21/12/2026)
+
+**Qué pasó**, en el diario de la escala `980aa28a`:
+
+```
+12:48:52 [error]    Background upload error: Fetch is aborted
+12:49:10 [guardado] Guardar bloqueado: 2 subida(s) a medias
+12:52:19 [error]    Background upload error: Fetch is aborted
+```
+
+Con la cobertura de plataforma yendo y viniendo, dos fotos se abortaron a
+medias y **el botón Guardar dejó de funcionar**. El agente dejó la escala
+abierta a propósito, fiándose de la copia del móvil. Sus palabras: *«yo en ese
+caso dejé la app ahí porque sé que la app guardaría en local la info»*.
+
+Y tenía razón. **Eso es justo lo que delata el fallo: el motivo del bloqueo ya
+no era cierto.**
+
+### El bloqueo protegía algo que ya estaba protegido tres veces
+
+El `return` llevaba ahí dos años con este razonamiento: *«la miniatura de un
+adjunto es una previsualización local; guardar ahora lo dejaría fuera de la
+escala»*. Pero entretanto se añadieron tres redes que lo desmienten:
+
+1. **El guardado inmediato al cambiar los adjuntos** (`TurnaroundForm.tsx`,
+   efecto sobre `adjuntos`): cuando la subida termina, la lista de URLs cambia
+   y la escala **se guarda entera sola**. La foto entra se hubiera guardado
+   antes o no.
+2. **El borrador del móvil** (`flushDraft`), que corre siempre.
+3. **La copia en IndexedDB** más «Recuperar archivos».
+
+O sea: el bloqueo no salvaba la foto —ya estaba salvada por tres vías— y a
+cambio costaba **lo único que no se recupera, que son las horas de una escala
+en puerta**.
+
+**El arreglo (v4.942):** se avisa, y se guarda. El toast dice cuántos archivos
+siguen subiendo y que entran solos al terminar.
+
+### Y por qué no abrió la válvula de seguridad
+
+Había una válvula desde el 03/12 —soltar el contador si llevaba más de 3 min
+atascado— y **no abrió**. Medía mal: miraba *el tiempo que el contador llevaba
+quieto*, no la edad de cada subida. Con **dos** fotos en vuelo se turnaban para
+reiniciar el plazo, así que el contador nunca llegaba a estar tres minutos
+quieto y la subida atascada no se soltaba jamás.
+
+Ahora `uploadTracker` guarda **la hora de inicio de cada subida** y suelta las
+que pasan de tres minutos, se mueva lo que se mueva a su lado. Hay una prueba
+que reproduce el caso de dos fotos y que con el código viejo falla.
+
+**Lo que enseña:** una protección que se escribió cuando el resto no existía
+puede quedarse obsoleta sin que nadie la toque, y entonces ya no protege: sólo
+estorba. Y una válvula de seguridad **que nunca ha llegado a abrir no está
+probada**: la del 03/12 pasaba sus pruebas y llevaba 18 días sin servir para
+nada, porque todas las pruebas eran de una sola subida.

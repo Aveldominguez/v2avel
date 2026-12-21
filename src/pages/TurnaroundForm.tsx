@@ -908,18 +908,37 @@ const TurnaroundForm: React.FC = () => {
       return;
     }
 
-    // La miniatura de un adjunto es una previsualización local: se ve aunque el
-    // archivo no haya llegado al servidor. Guardar ahora lo dejaría fuera.
+    /*
+     * Con una subida a medias se AVISA, pero se guarda.
+     *
+     * Durante dos años esto hacía `return`: Guardar no funcionaba mientras
+     * quedara un adjunto en camino, «para no dejar la foto fuera de la
+     * escala». El 21/12/2026, con dos fotos abortadas por la cobertura de
+     * plataforma, el agente se quedó sin poder guardar y dejó la escala
+     * abierta a propósito, fiándose de la copia del móvil. Tenía razón, y
+     * eso es justo lo que delata el fallo: el motivo del bloqueo ya no era
+     * cierto.
+     *
+     * No lo era porque más arriba hay un efecto que guarda la escala ENTERA
+     * en cuanto cambia la lista de adjuntos. O sea: cuando la subida termina,
+     * la foto entra sola, se haya guardado antes o no. Y si no termina, el
+     * archivo está en el borrador del móvil y en IndexedDB, y vuelve con
+     * «Recuperar archivos».
+     *
+     * Así que el bloqueo no protegía la foto —ya estaba protegida por otras
+     * tres vías— y en cambio sí costaba lo único que no se recupera: las
+     * horas de una escala en puerta.
+     */
     if (uploadsInFlight > 0) {
-      // Al diario: una subida atascada deja Guardar inservible el resto de la
-      // escala, y desde fuera parece que el botón «no hace nada».
-      anotar('guardado', `Guardar bloqueado: ${uploadsInFlight} subida(s) a medias`);
+      anotar(
+        'guardado',
+        `Se guarda con ${uploadsInFlight} subida(s) a medias: el adjunto entra solo al terminar`,
+      );
       toast({
-        title: 'Espera a que suban los archivos',
-        description: `Quedan ${uploadsInFlight} por subir. Si guardas ahora no quedarán en la escala.`,
-        variant: 'destructive',
+        title: `Se guarda, y ${uploadsInFlight} archivo(s) siguen subiendo`,
+        description:
+          'Entran solos en la escala en cuanto terminen. Si falla la subida, el archivo sigue en el móvil: «Recuperar archivos».',
       });
-      return;
     }
 
     /*

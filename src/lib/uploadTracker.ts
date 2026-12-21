@@ -2,59 +2,70 @@
  * Cuántas subidas de adjuntos hay en marcha ahora mismo.
  *
  * Los tres apartados que suben archivos (hoja de carga, adjuntar file y fotos
- * de observaciones) están en componentes distintos y el botón de Guardar vive
- * en otro sitio. Un contador de módulo evita tener que hacer llegar ese estado
- * a mano por media pantalla, que era la razón de que Guardar no se enterase de
- * que aún había subidas a medias.
+ * de observaciones) están en componentes distintos y quien lo enseña vive en
+ * otro sitio. Un contador de módulo evita tener que hacer llegar ese estado a
+ * mano por media pantalla.
+ *
+ * Lo que NO hace, desde el 21/12/2026: bloquear Guardar. Durante dos años lo
+ * bloqueó, y el día que dos fotos se abortaron por la cobertura de plataforma
+ * el agente se quedó sin poder guardar una escala en puerta. El adjunto ya
+ * está protegido por tres vías —el guardado inmediato en cuanto cambia la
+ * lista de adjuntos, el borrador del móvil y la copia en IndexedDB—, así que
+ * el bloqueo sólo costaba lo que no se recupera: las horas.
  */
 
-let enCurso = 0;
-let ultimoCambio = Date.now();
+/**
+ * Cuándo empezó cada subida que sigue en marcha, en orden.
+ *
+ * Antes esto era un número y una sola marca de «última vez que se movió el
+ * contador», y esa marca es la que falló el 21/12/2026: con dos fotos en
+ * vuelo, cada vez que una de ellas se movía se reiniciaba el plazo de la
+ * otra, así que una subida podía estar atascada indefinidamente sin que el
+ * contador llegara nunca a estar tres minutos quieto. Guardando la hora de
+ * cada una se mide lo que de verdad importa: cuánto lleva en marcha ESTA.
+ *
+ * La cola se procesa en orden, así que al terminar una se descuenta la más
+ * antigua.
+ */
+let enCurso: number[] = [];
 const oyentes = new Set<(n: number) => void>();
 
 const avisar = () => {
-  ultimoCambio = Date.now();
-  oyentes.forEach(f => f(enCurso));
+  oyentes.forEach(f => f(enCurso.length));
 };
 
-export const uploadStarted = (): void => { enCurso += 1; avisar(); };
+export const uploadStarted = (): void => { enCurso.push(Date.now()); avisar(); };
 
 export const uploadFinished = (): void => {
-  enCurso = Math.max(0, enCurso - 1);
+  enCurso.shift();
   avisar();
 };
 
-export const getUploadsInFlight = (): number => enCurso;
+export const getUploadsInFlight = (): number => enCurso.length;
 
 export const subscribeUploads = (f: (n: number) => void): (() => void) => {
   oyentes.add(f);
-  f(enCurso);
+  f(enCurso.length);
   return () => { oyentes.delete(f); };
 };
 
 /** Sólo para los tests: deja el contador a cero entre casos. */
-export const __resetUploadTracker = (): void => { enCurso = 0; avisar(); };
+export const __resetUploadTracker = (): void => { enCurso = []; avisar(); };
 
 /**
  * La válvula de seguridad del contador.
  *
- * Mientras este contador no esté a cero, el botón Guardar se niega a
- * funcionar: no quiere dejar una foto fuera de la escala. Eso está bien
- * mientras el contador diga la verdad — y el 03/12/2026 no la decía. Una
- * subida se quedó a medias, nadie la dio por terminada, y Guardar estuvo
- * bloqueado media escala; sólo se arreglaba cerrando la app, porque esto
- * vive en memoria.
+ * Desde el 21/12/2026 este contador ya no bloquea Guardar —sólo mueve el
+ * indicador de «subiendo»—, pero una subida eterna sigue sin tener sentido:
+ * deja el indicador girando para siempre y hace creer al agente que algo va
+ * en camino cuando no va nada.
  *
- * La fuga concreta ya está tapada (el formulario suelta lo suyo al salir de
- * la pantalla), pero el precio de equivocarse es demasiado alto para fiarlo
- * todo a eso: un contador atascado deja al agente sin poder guardar con el
- * avión en puerta. Si lleva mucho rato sin moverse, se da por atascado y se
- * pone a cero.
+ * Lo que se mide es la edad de cada subida, no el tiempo que el contador
+ * lleva quieto. Esa fue la lección del 21/12: con dos fotos en vuelo se
+ * turnaban para reiniciar el plazo y la válvula no abría nunca.
  *
- * El riesgo de soltarlo de más es pequeño y conocido: que Guardar suba la
- * escala sin una foto que todavía iba en camino. Pero la foto no se pierde
- * —se queda en la copia del móvil y vuelve con el recuperador— mientras que
- * no poder guardar sí pierde horas que no se recuperan.
+ * Soltar de más no pierde nada: la foto se queda en la copia del móvil
+ * (IndexedDB) y vuelve con «Recuperar archivos».
  */
 const ATASCADO_MS = 3 * 60_000;
 
@@ -63,12 +74,15 @@ export function vigilarSubidasAtascadas(
 ): () => void {
   if (typeof window === 'undefined') return () => undefined;
   const reloj = setInterval(() => {
-    if (enCurso > 0 && Date.now() - ultimoCambio > ATASCADO_MS) {
-      const atascadas = enCurso;
-      enCurso = 0;
-      avisar();
-      anotar?.(`${atascadas} subida(s) llevaban más de 3 min sin moverse; se desatascan para no bloquear Guardar`);
-    }
+    const limite = Date.now() - ATASCADO_MS;
+    const atascadas = enCurso.filter(t => t <= limite).length;
+    if (!atascadas) return;
+    enCurso = enCurso.filter(t => t > limite);
+    avisar();
+    anotar?.(
+      `${atascadas} subida(s) llevaban más de 3 min en marcha; se dan por ` +
+        'atascadas. El archivo sigue en el móvil y vuelve con Recuperar archivos.',
+    );
   }, 30_000);
   return () => clearInterval(reloj);
 }
