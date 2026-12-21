@@ -11,6 +11,7 @@ import {
   empujarLaVentana,
   rehacerElArbol,
   tocaRecargar,
+  sePuedeMedir,
   ultimaRecarga,
   vigilarVentanaRota,
   CADA_MS,
@@ -397,5 +398,172 @@ describe('los tres escalones, de principio a fin', () => {
     // Se devuelve siempre a como estaba, pase lo que pase.
     expect(raiz.style.display).toBe('block');
     expect(w.scrollTo.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+/**
+ * Lo del 21/12/2026 a las 17:14:48: el mismo -2^25 del 20/12, y sin embargo
+ * ningún bloqueo. iOS devolvió una ventana saturada justo al suspender la
+ * app. Lo que fijan estas pruebas es que una página oculta no se mide, y
+ * sobre todo que no se recarga sola en el bolsillo de nadie.
+ */
+describe('el caso del 21/12: la app oculta no se mide', () => {
+  const SATURADO = -33554432;
+
+  const ocultar = (oculta: boolean) => {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => (oculta ? 'hidden' : 'visible'),
+    });
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.mocked(anotar).mockClear();
+    localStorage.removeItem(CLAVE_RECARGA);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    delete (document as unknown as { visibilityState?: unknown }).visibilityState;
+  });
+
+  const ventanaFalsa = (alto: number) => {
+    const w = {
+      innerHeight: alto,
+      innerWidth: 440,
+      visualViewport: undefined,
+      document,
+      location: { reload: vi.fn() },
+      setInterval: globalThis.setInterval.bind(globalThis),
+      clearInterval: globalThis.clearInterval.bind(globalThis),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      scrollTo: vi.fn(),
+      requestAnimationFrame: vi.fn(),
+    };
+    return w as unknown as Window & {
+      innerHeight: number;
+      scrollTo: ReturnType<typeof vi.fn>;
+      location: { reload: ReturnType<typeof vi.fn> };
+    };
+  };
+
+  it('a la vista sí se puede medir', () => {
+    expect(sePuedeMedir({ visibilityState: 'visible' })).toBe(true);
+  });
+
+  it('oculta no', () => {
+    expect(sePuedeMedir({ visibilityState: 'hidden' })).toBe(false);
+  });
+
+  it('cualquier otro estado cuenta como a la vista', () => {
+    // 'prerender' existe y no es estar dormida: en la duda, se mira.
+    expect(sePuedeMedir({ visibilityState: 'prerender' as DocumentVisibilityState })).toBe(true);
+  });
+
+  it('la escala del 21/12 entera: ni una línea en el diario', () => {
+    ocultar(true);
+    const w = ventanaFalsa(SATURADO);
+    const parar = vigilarVentanaRota(w);
+    vi.advanceTimersByTime(RECARGA_TRAS_MS * 3);
+    parar();
+
+    expect(anotar).not.toHaveBeenCalled();
+    expect(w.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('con la app en el bolsillo NO se recarga, por mucho que tarde', () => {
+    ocultar(true);
+    const w = ventanaFalsa(SATURADO);
+    const parar = vigilarVentanaRota(w);
+    vi.advanceTimersByTime(RECARGA_TRAS_MS * 5);
+    parar();
+
+    expect(w.location.reload).not.toHaveBeenCalled();
+    expect(ultimaRecarga()).toBeNull();
+  });
+
+  it('al volver a la vista, si de verdad sigue rota, entonces sí se apunta', () => {
+    ocultar(true);
+    const w = ventanaFalsa(SATURADO);
+    const parar = vigilarVentanaRota(w);
+    vi.advanceTimersByTime(CADA_MS * 5);
+    expect(anotar).not.toHaveBeenCalled();
+
+    ocultar(false);
+    vi.advanceTimersByTime(CADA_MS);
+    parar();
+
+    expect(anotar).toHaveBeenCalledWith('bloqueo', expect.stringContaining('440x-33554432px'));
+    expect(w.scrollTo).toHaveBeenCalled();
+  });
+
+  it('si se duerme con un episodio abierto, el episodio se descarta', () => {
+    ocultar(false);
+    const w = ventanaFalsa(-62);
+    const parar = vigilarVentanaRota(w);
+    vi.advanceTimersByTime(CADA_MS * 3);
+    expect(vi.mocked(anotar).mock.calls.filter((c) => c[0] === 'bloqueo')).toHaveLength(1);
+
+    ocultar(true);
+    vi.advanceTimersByTime(CADA_MS);
+    parar();
+
+    const avisos = vi.mocked(anotar).mock.calls.filter((c) => c[0] === 'aviso');
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0][1]).toContain('pasó a segundo plano');
+    expect(avisos[0][1]).toContain('no cuenta como bloqueo');
+  });
+
+  it('y al volver sana no presume de una recuperación que no hubo', () => {
+    ocultar(false);
+    const w = ventanaFalsa(-62);
+    const parar = vigilarVentanaRota(w);
+    vi.advanceTimersByTime(CADA_MS * 3);
+
+    ocultar(true);
+    vi.advanceTimersByTime(CADA_MS);
+    vi.mocked(anotar).mockClear();
+
+    // Vuelve del bolsillo con la ventana perfecta: no hay nada que contar.
+    w.innerHeight = 894;
+    ocultar(false);
+    vi.advanceTimersByTime(CADA_MS * 3);
+    parar();
+
+    expect(anotar).not.toHaveBeenCalled();
+  });
+
+  it('dormirse con la ventana sana no escribe nada', () => {
+    ocultar(false);
+    const w = ventanaFalsa(894);
+    const parar = vigilarVentanaRota(w);
+    vi.advanceTimersByTime(CADA_MS * 3);
+    ocultar(true);
+    vi.advanceTimersByTime(CADA_MS * 3);
+    parar();
+
+    expect(anotar).not.toHaveBeenCalled();
+  });
+
+  it('el reloj del episodio empieza de cero al despertar, no arrastra el sueño', () => {
+    ocultar(false);
+    const w = ventanaFalsa(SATURADO);
+    const parar = vigilarVentanaRota(w);
+    vi.advanceTimersByTime(CADA_MS * 2);
+
+    // Media hora en el bolsillo, todavía rota.
+    ocultar(true);
+    vi.advanceTimersByTime(30 * 60_000);
+    expect(w.location.reload).not.toHaveBeenCalled();
+
+    // Despierta: debe volver a esperar el minuto entero antes de recargar.
+    ocultar(false);
+    vi.advanceTimersByTime(RECARGA_TRAS_MS - CADA_MS * 2);
+    expect(w.location.reload).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(CADA_MS * 3);
+    parar();
+    expect(w.location.reload).toHaveBeenCalledTimes(1);
   });
 });

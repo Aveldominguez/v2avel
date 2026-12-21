@@ -49,8 +49,40 @@
  *     del usuario —cerrar la app a mano— es un reinicio más duro que éste.
  *     Lo que estaba escrito ya está en el almacén y en el servidor.
  *
- * Un alto de cero o menos es imposible en una ventana sana, así que aquí no
- * hay falsos positivos que puedan estorbar a nadie trabajando.
+ * Un alto de cero o menos es imposible en una ventana SANA Y A LA VISTA. La
+ * coletilla importa, y la aprendimos tarde.
+ *
+ * 21/12/2026, 17:14:48. Tercer caso, y el primero que no era un caso:
+ *
+ *   la ventana se quedó en 440x-33554432px (visible -33554432px)
+ *
+ * Mismo número saturado que el 20/12, y sin embargo el usuario no notó
+ * absolutamente nada en toda la escala. El diario lo demuestra por sí solo:
+ *
+ *  - NO salió ninguna línea de seguimiento. Desde la v4.935 esto apunta «la
+ *    ventana sigue rota tras N s» cada 30 s y recarga al minuto. No hay ni
+ *    una, ni recarga: el vigilante midió una vez y se le pararon los relojes.
+ *  - Lo siguiente que dijo el diario fue «la sesión anterior llevaba 17 min en
+ *    segundo plano», y esa frase sale Únicamente cuando el último latido
+ *    registró la página OCULTA.
+ *  - El 20/12, que sí fue de verdad, el arranque siguiente dijo en cambio «el
+ *    hilo principal seguía vivo hasta hace 2 s»: la otra rama, la de la app
+ *    visible que el usuario cierra a mano.
+ *
+ * O sea: iOS devolvió una ventana saturada JUSTO al suspender la app. No hay
+ * nada roto en una página que nadie está mirando, y medirla no informa de
+ * nada: el motor de maquetación de una pestaña dormida puede decir
+ * cualquier cosa.
+ *
+ * De ahí `sePuedeMedir`. Con la app oculta no se mide, no se apunta, no se
+ * empuja y sobre todo no se recarga —recargar a espaldas del usuario mientras
+ * tiene el móvil en el bolsillo sería lo peor de todo—. Y si la app se va a
+ * segundo plano con un episodio abierto, el episodio se descarta en vez de
+ * arrastrar el reloj: si no, al volver diría «rota 17 min» una ventana que
+ * lleva sana desde el primer fotograma.
+ *
+ * Lo que se pierde: un bloqueo real que empiece y se quede dormido deja de
+ * contarse. No importa. Para estorbar hay que estar mirando.
  */
 import { anotar } from '@/lib/diario';
 
@@ -89,6 +121,17 @@ export const medir = (w: Window): Medidas => ({
  */
 export const ventanaImposible = (m: Medidas): boolean =>
   m.alto <= 0 || m.altoVisible <= 0 || m.ancho <= 0;
+
+/**
+ * ¿Se puede uno fiar ahora mismo de lo que mida la ventana?
+ *
+ * Con la página oculta, no. WebKit congela la maquetación de una pestaña
+ * dormida y puede devolver cero o su tope saturado sin que haya nada roto,
+ * que es exactamente lo que pasó el 21/12 a las 17:14:48. Y aunque de verdad
+ * estuviera rota, con la app en segundo plano no hay nadie a quien estorbe.
+ */
+export const sePuedeMedir = (d: Pick<Document, 'visibilityState'>): boolean =>
+  d.visibilityState !== 'hidden';
 
 /** Cómo contarlo en el diario, en una línea. */
 export const describir = (m: Medidas): string =>
@@ -222,6 +265,26 @@ export function vigilarVentanaRota(w: Window = window): () => void {
   let intentos = 0;
 
   const mirar = () => {
+    // Lo primero: si la app no está a la vista, no hay medida de la que fiarse
+    // ni nadie a quien estorbar. Un episodio abierto se descarta aquí, porque
+    // arrastrar su reloj a través del segundo plano convierte minutos de
+    // bolsillo en minutos «rota».
+    if (!sePuedeMedir(w.document)) {
+      if (rotaDesde) {
+        const seg = Math.round((Date.now() - rotaDesde) / 1000);
+        anotar(
+          'aviso',
+          `la ventana llevaba ${seg} s imposible, pero la app pasó a segundo ` +
+            'plano: no cuenta como bloqueo',
+        );
+        rotaDesde = 0;
+        intentos = 0;
+        ultimoAviso = 0;
+        ultimoIntento = 0;
+      }
+      return;
+    }
+
     const m = medir(w);
 
     if (!ventanaImposible(m)) {
@@ -281,16 +344,17 @@ export function vigilarVentanaRota(w: Window = window): () => void {
   const t = w.setInterval(mirar, CADA_MS);
   // Y en los momentos en que la ventana cambia de verdad, sin esperar al reloj.
   const vv = w.visualViewport;
+  const d = w.document;
   w.addEventListener('resize', mirar);
   w.addEventListener('pageshow', mirar);
   vv?.addEventListener('resize', mirar);
-  document.addEventListener('visibilitychange', mirar);
+  d.addEventListener('visibilitychange', mirar);
 
   return () => {
     w.clearInterval(t);
     w.removeEventListener('resize', mirar);
     w.removeEventListener('pageshow', mirar);
     vv?.removeEventListener('resize', mirar);
-    document.removeEventListener('visibilitychange', mirar);
+    d.removeEventListener('visibilitychange', mirar);
   };
 }

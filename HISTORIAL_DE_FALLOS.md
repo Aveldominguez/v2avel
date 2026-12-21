@@ -1260,3 +1260,57 @@ con marca:  sin GET,                  1 POST de UNA fila   24 → 25
 Antes del arreglo, el primer guardado metía doce filas. Siguen en la tabla los
 diez duplicados creados antes del arreglo; sólo se pueden quitar con SQL a
 mano, porque la tabla no tiene política de borrado a propósito.
+
+---
+
+## El bloqueo que no existió (21/12/2026)
+
+**Qué pasó:** en el diario de la escala `89610c4f`, la primera con el registro
+por bloques encendido en rampa, apareció esto:
+
+```
+21/12 17:14:48 [bloqueo] /turnaround/89610c4f… — la ventana se quedó en
+               440x-33554432px (visible -33554432px) — imposible […] Empujando.
+```
+
+El mismo `-2^25` saturado del 20/12. Y sin embargo el usuario trabajó la escala
+entera —de 17:11 a 18:57— sin notar absolutamente nada.
+
+**Cómo se supo que era falso**, sin más datos que el propio diario:
+
+1. **No salió ninguna línea de seguimiento.** Desde la v4.935 un episodio real
+   apunta «la ventana sigue rota tras N s» cada 30 s y recarga al minuto. No
+   hay ni una, ni recarga: el vigilante midió **una sola vez** y se le pararon
+   los relojes.
+2. **Lo siguiente que dijo fue «la sesión anterior llevaba 17 min en segundo
+   plano»**, y esa frase sale únicamente cuando el último latido registró la
+   página **oculta** (`latido.ts`, rama `!ultimo.visible`).
+3. **El 20/12, que sí fue real, dijo la rama contraria:** «el hilo principal
+   seguía vivo hasta hace 2 s» — app **visible**, cerrada a mano por el usuario.
+
+Las tres señales apuntan al mismo sitio: iOS devolvió una ventana saturada
+**justo al suspender la app**. WebKit congela la maquetación de una pestaña
+dormida y puede dar cero o su tope por abajo sin que haya nada roto.
+
+**El arreglo (v4.941):** `sePuedeMedir(document)`. Con la página oculta no se
+mide, no se apunta, no se empuja y —lo importante de verdad— **no se recarga**.
+Una recarga automática a espaldas del usuario con el móvil en el bolsillo
+habría sido mucho peor que el aviso falso. Y si la app se duerme con un
+episodio abierto, el episodio se descarta en vez de arrastrar el reloj: si no,
+al volver diría «rota 17 min» una ventana sana desde el primer fotograma.
+
+**Lo que se pierde:** un bloqueo real que empiece y se quede dormido deja de
+contarse. No importa: **para estorbar hay que estar mirando**.
+
+**Lo que enseña, y es lo caro:** en la cabecera de `ventanaRota.ts` estaba
+escrito, con todas las letras, *«aquí no hay falsos positivos que puedan
+estorbar a nadie trabajando»*. Era un razonamiento correcto sobre una premisa
+incompleta —una ventana sana **y a la vista** no mide cero— y la coletilla que
+faltaba tardó tres episodios en aparecer. Un detector que sólo se ha visto
+acertar no está validado; hace falta verlo **fallar** para saber dónde están
+sus bordes.
+
+Y una lección de método que vale para todo el diario: **el silencio también es
+un dato**. Lo que delató el falso positivo no fue ninguna línea, fue la
+ausencia de las líneas que un episodio real habría escrito. Por eso se añadió
+el aviso cada 30 s en la v4.935 — y por eso valía la pena.
