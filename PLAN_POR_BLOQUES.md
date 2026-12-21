@@ -173,10 +173,15 @@ la marca y se lleve por delante las anotaciones de esos campos para siempre.
 
 ### Para cerrar la fase 1
 
-1. Ejecutar la migración.
-2. Trabajar una escala normal.
-3. Cotejar las dos escrituras con datos reales y que no salga ninguna
-   discrepancia.
+1. ~~Ejecutar la migración.~~ Hecho el 21/12/2026.
+2. ~~Trabajar una escala normal.~~ Hecho con el usuario de pruebas.
+3. ~~Cotejar las dos escrituras con datos reales.~~ **Cero discrepancias en
+   los 11 campos.** Ver «La fase 1, comprobada con datos reales» en
+   `HISTORIAL_DE_FALLOS.md`.
+
+**Fase 1 cerrada el 21/12/2026.** Queda sin probar contra el servidor un solo
+camino: que la marca de agua no avance cuando la inserción falla. Está cubierto
+por pruebas unitarias.
 
 Borrador de la migración (a ejecutar a mano, no se crea todavía):
 

@@ -1136,3 +1136,70 @@ Qué dispara la saturación. El 18/12 el móvil tenía **una llamada en curso**
 aparece y desaparece la barra de llamada en una app anclada a la pantalla de
 inicio. Si el 20/12 también había llamada, tenemos el disparador y se puede
 reproducir a voluntad.
+
+## La fase 1, comprobada con datos reales (21/12/2026)
+
+Con el usuario `pruebas@devavel.com` (rol de administrador) se trabajó una
+escala de prueba entera por pantalla, como un agente: W40000/W40001, Wizz Air,
+A321, parking T14, y las once bodegas rellenadas igual que la W46729 del 20/12
+—diez NIL y un contenido—. Escala `2fda8d7f-77b5-40bf-a161-1f0294ead11a`.
+
+### El cotejo
+
+```
+campos en el JSON:  11
+anotaciones:        11
+bloques:            bodegas 11
+autores:            Pruebas
+discrepancias:      ninguna
+```
+
+`anotado_en` 07:45:11 y `creado_en` 07:45:49: 38 segundos, que es lo que pasó
+entre tocar el campo y pulsar guardar. Las dos horas sirven para lo que se
+puso cada una.
+
+### La corrección
+
+Se cambió la bodega 33 de `1DAA 1BG DAA` a `3DAA 2BG DAA` y se guardó:
+
+| Dónde | Qué quedó |
+|---|---|
+| JSON (`field_values`) | sólo `3DAA 2BG DAA` — el valor anterior se perdió |
+| `anotaciones` | **las dos**, 07:45:41 y 07:46:42, cada una con su autor |
+
+Once campos en el JSON y doce anotaciones. Y el segundo guardado insertó **una
+sola** fila, no once otra vez: la marca de agua no repite lo ya anotado.
+
+### Que no se puede reescribir el historial
+
+Era lo único de la migración que se estaba dando por bueno sin medir, porque
+con la tabla vacía no se podía probar. Con filas de verdad, y desde una sesión
+**de administrador**:
+
+```
+PATCH  valor = 'MANIPULADO'  → 200 []   (ninguna fila afectada)
+DELETE                       → 200 []   (ninguna fila afectada)
+fila después: NIL, intacta. Total: 12.
+```
+
+Sin políticas de UPDATE ni DELETE, con RLS activo esas operaciones no ven
+ninguna fila. Ni siquiera un administrador puede cambiar ni borrar una
+anotación, que es exactamente lo que se buscaba.
+
+**Ojo con el 200.** PostgREST responde «éxito» con lista vacía, no un error:
+quien diera por hecho que 200 significa borrado se equivocaría. Es el mismo
+patrón de siempre —Supabase no lanza, devuelve— y aquí sale a favor, pero hay
+que recordarlo si algún día se escribe código que borre algo.
+
+### Lo que NO se probó
+
+El camino sin conexión, en pantalla. Que la marca de agua no se salte nada sí
+está comprobado en vivo (el segundo guardado insertó una sola fila), pero que
+**no avance cuando la inserción falla** sigue comprobado sólo por pruebas
+unitarias, no contra el servidor.
+
+### Restos
+
+Quedan en la base de datos, bajo el usuario de pruebas, la escala
+`2fda8d7f-77b5-40bf-a161-1f0294ead11a` y sus doce anotaciones. Las anotaciones
+no se pueden borrar desde la app, a propósito: hace falta un SQL a mano.
