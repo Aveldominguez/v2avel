@@ -78,8 +78,14 @@ describe('el valor como texto', () => {
 });
 
 describe('qué claves son horas', () => {
+  // `pushBackTime` sale siempre, venga o no en la rejilla: ver el describe
+  // «el Fin Push Back, que tampoco sale en ninguna rejilla» más abajo. Por
+  // eso aquí se descuenta, para que estas pruebas sigan hablando de lo suyo.
+  const deLaRejilla = (...ks: string[]) =>
+    clavesDeTiempos(campos(...ks)).filter((k) => k !== 'pushBackTime');
+
   it('las de la rejilla de la aerolínea', () => {
-    expect(clavesDeTiempos(campos('chocksOnArrival', 'chocksOff'))).toEqual([
+    expect(deLaRejilla('chocksOnArrival', 'chocksOff')).toEqual([
       'chocksOnArrival', 'chocksOff',
     ]);
   });
@@ -88,11 +94,12 @@ describe('qué claves son horas', () => {
     const c: Pick<TimeFieldConfig, 'key' | 'countKey'>[] = [
       { key: 'ropeCount' as TimeFieldConfig['key'], countKey: 'ringCount' as TimeFieldConfig['key'] },
     ];
-    expect(clavesDeTiempos(c).sort()).toEqual(['ringCount', 'ropeCount']);
+    expect(clavesDeTiempos(c).filter((k) => k !== 'pushBackTime').sort())
+      .toEqual(['ringCount', 'ropeCount']);
   });
 
   it('sin repetir, aunque dos filas apunten a lo mismo', () => {
-    expect(clavesDeTiempos(campos('chocksOff', 'chocksOff'))).toEqual(['chocksOff']);
+    expect(deLaRejilla('chocksOff', 'chocksOff')).toEqual(['chocksOff']);
   });
 });
 
@@ -247,7 +254,9 @@ describe('la memoria que dejó la v4.942', () => {
 
 describe('los muelles de más', () => {
   it('pedir 1ª Muelle pide también el 2º, el 3º y el 4º', () => {
-    expect(clavesDeTiempos(campos('dock1'))).toEqual(['dock1', 'dock2', 'dock3', 'dock4']);
+    expect(clavesDeTiempos(campos('dock1'))).toEqual(
+      expect.arrayContaining(['dock1', 'dock2', 'dock3', 'dock4']),
+    );
   });
 
   it('las horas de la W61701 que se habían quedado fuera', () => {
@@ -264,6 +273,37 @@ describe('los muelles de más', () => {
     const r = cambiosDeTiempos(
       { dock1: '09:58' } as unknown as Parameters<typeof cambiosDeTiempos>[0],
       campos('dock1'), {}, HOY, 'yo',
+    );
+    expect(r.valores).toHaveLength(1);
+  });
+});
+
+/**
+ * El mismo agujero que los muelles, en otra hora.
+ *
+ * La W9001 de prueba del 22/12/2026 guardó `pushBackTime: "10:30"` en la
+ * escala y no dejó fila en el registro: `getPushBackField()` es una función
+ * suelta que ningún selector de rejilla llama.
+ */
+describe('el Fin Push Back, que tampoco sale en ninguna rejilla', () => {
+  it('se pide siempre, aunque la rejilla no lo nombre', () => {
+    expect(clavesDeTiempos(campos('chocksOff'))).toContain('pushBackTime');
+  });
+
+  it('la hora de la W9001 que se había quedado fuera', () => {
+    const r = cambiosDeTiempos(
+      { chocksOff: '10:25', pushBackTime: '10:30' } as unknown as Parameters<typeof cambiosDeTiempos>[0],
+      campos('chocksOff'), {}, HOY, 'yo',
+    );
+    expect(r.valores.map((v) => `${v.fieldDefinitionId}=${v.value}`)).toEqual(
+      expect.arrayContaining(['tiempos.pushBackTime=10:30']),
+    );
+  });
+
+  it('una escala sin push back no se llena de filas vacías', () => {
+    const r = cambiosDeTiempos(
+      { chocksOff: '10:25' } as unknown as Parameters<typeof cambiosDeTiempos>[0],
+      campos('chocksOff'), {}, HOY, 'yo',
     );
     expect(r.valores).toHaveLength(1);
   });

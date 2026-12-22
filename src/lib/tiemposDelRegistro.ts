@@ -113,10 +113,25 @@ const MUELLES_DE_MAS: Record<string, readonly string[]> = {
   dock1: ['dock2', 'dock3', 'dock4'],
 };
 
+/**
+ * Las que no cuelgan de ninguna otra: se piden siempre.
+ *
+ * `pushBackTime` (Fin Push Back) no sale de la rejilla tampoco. La pantalla
+ * lo añade con `getPushBackField()`, una función suelta que ningún selector
+ * llama. Se descubrió el 22/12/2026 en la W9001 de prueba: la hora estaba en
+ * la escala —`pushBackTime: "10:30"`— y en el registro no había fila.
+ *
+ * Es exactamente el mismo agujero que el de los muelles, y por eso se tapa
+ * igual. La diferencia es que no hay una clave de la que colgarlo: no existe
+ * un «1ª Push Back». Se pide siempre y ya está; si la escala no lo usa, la
+ * hora está vacía y sin pasado, y una hora así no se anota.
+ */
+const SIEMPRE: readonly string[] = ['pushBackTime'];
+
 export function clavesDeTiempos(
   campos: readonly Pick<TimeFieldConfig, 'key' | 'countKey'>[],
 ): string[] {
-  const vistas = new Set<string>();
+  const vistas = new Set<string>(SIEMPRE);
   for (const c of campos) {
     if (c.key) {
       vistas.add(String(c.key));

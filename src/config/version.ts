@@ -1,10 +1,9 @@
 // Auto-incremented on each publish (+0.1 per release)
-export const APP_VERSION = '4.943';
+export const APP_VERSION = '4.944';
 
 // Changelog for the current version — update this with each meaningful change
 export const APP_CHANGELOG: string[] = [
-  "Se acabaron las anotaciones repetidas. Dos guardados a la vez se ponen en fila en vez de mandar lo mismo los dos, y lo ya anotado no puede volver a mandarse.",
-  "Las horas del 2º y el 3º muelle y el cierre de puertas de bodega ya dejan su fila en el registro. Se quedaban fuera.",
-  "Las casillas de sí/no que nadie toca dejan de llenar el registro: sólo se anota lo que se marca, y desmarcar sigue anotándose.",
-  "Cuando algo falla, el diario dice qué falló. Había fallos que sólo dejaban escrito «objeto» y no servían para nada.",
+  "El aviso de «guardado automático detenido» ya se apaga solo en cuanto deja de haber peligro. Se quedaba puesto el resto de la escala aunque el problema estuviera resuelto.",
+  "Y mientras ese aviso está puesto, lo que escribas sigue quedando apuntado en el registro, con tu nombre y su hora. Antes no se apuntaba nada: dos horas de trabajo podían no llegar a ninguna parte.",
+  "La hora de Fin Push Back ya deja su fila en el registro. Se quedaba fuera, igual que les pasaba a los muelles.",
 ];

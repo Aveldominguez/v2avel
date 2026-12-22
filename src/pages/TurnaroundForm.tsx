@@ -884,6 +884,12 @@ const TurnaroundForm: React.FC = () => {
      * en el servidor, es un fallo de la app, no una corrección del operario.
      * Se queda parado y se avisa; el borrador del móvil sigue guardándose.
      */
+    const safeDate = date instanceof Date ? date : new Date(date);
+    const safeFvs: FieldValue[] = fieldValues.map(fv => ({
+      ...fv,
+      updatedAt: fv.updatedAt instanceof Date ? fv.updatedAt : new Date(fv.updatedAt),
+    }));
+
     const vaciados = tiposQueSeVacian(fotoEnServidor.current, {
       times: finalTimes,
       fieldValues: fieldValues as FotoEscala['fieldValues'],
@@ -897,6 +903,25 @@ const TurnaroundForm: React.FC = () => {
         // abrir manda», el diario cuenta la historia entera sin preguntar.
         `(la pantalla se abrió con ${vinoDeBorrador.current ? 'el borrador del móvil' : 'la copia del servidor'})`);
       setBorradoDetenido(true);
+      /*
+       * PERO EL REGISTRO SE ANOTA IGUAL.
+       *
+       * El 22/12/2026, en la A3700 y la W61701, la protección saltó a media
+       * mañana y a partir de ahí no subió nada: ni la escala ni el registro,
+       * porque `anotarBloques` sólo corría después de un guardado con éxito.
+       * El agente siguió apuntando horas durante dos horas y ninguna llegó a
+       * ninguna parte.
+       *
+       * Y no tenía por qué: `anotaciones` sólo añade filas, nunca borra
+       * ninguna ni pisa un valor. Por construcción no puede causar el daño
+       * del que esta protección defiende. Al revés: es lo único que permitió
+       * recuperar el texto borrado de la W61701.
+       *
+       * O sea que la protección hace lo que debe —no escribir encima de la
+       * escala— y el registro hace lo suyo: dejar constancia de lo que se
+       * tecleó, incluido el borrado, con su hora y su autor.
+       */
+      anotarBloques(id, safeFvs, finalTimes);
       toast({
         title: 'Guardado automático detenido',
         description: vaciados.length > 0
@@ -906,11 +931,17 @@ const TurnaroundForm: React.FC = () => {
       });
       return;
     }
-    const safeDate = date instanceof Date ? date : new Date(date);
-    const safeFvs: FieldValue[] = fieldValues.map(fv => ({
-      ...fv,
-      updatedAt: fv.updatedAt instanceof Date ? fv.updatedAt : new Date(fv.updatedAt),
-    }));
+    /*
+     * Y si ya no borraría nada, el aviso se va.
+     *
+     * `setBorradoDetenido(true)` no tenía vuelta: el cartel rojo se quedaba
+     * puesto el resto de la escala aunque el conflicto estuviera resuelto
+     * —confirmando el guardado a mano, o escribiendo de nuevo lo borrado—, y
+     * el agente no tenía forma de saber si seguía subiendo o no. Se apaga
+     * aquí, que es el único sitio donde consta que la pantalla ya no destruye
+     * nada: lo decide la comprobación de arriba, no un botón.
+     */
+    setBorradoDetenido(false);
     const fieldValuesForDb = safeFvs.map(fv => ({
       fieldDefinitionId: fv.fieldDefinitionId,
       value: fv.value,
@@ -1758,8 +1789,10 @@ const TurnaroundForm: React.FC = () => {
             titulo="Guardado automático detenido"
           >
             Lo que hay en pantalla borraría horas que ya estaban guardadas, así que
-            no se ha subido nada: en el servidor siguen intactas. Si has sido tú
-            quien las ha quitado, pulsa Guardar y confirma.
+            no se ha subido la escala: en el servidor siguen intactas. Si has sido tú
+            quien las ha quitado, pulsa Guardar y confirma. <b>Lo que escribas se sigue
+            apuntando en el registro</b>, con tu nombre y su hora, aunque este aviso
+            esté puesto.
           </AvisoDestacado>
         )}
 
