@@ -26,6 +26,12 @@ const FILAS: Fila[] = [
     explicación:
       'Pinta las bodegas desde la tabla de anotaciones en vez de desde el JSON de la escala, y pone el nombre de quien escribió cada valor que no sea tuyo. Fase 2. Si algo no cuadra en jornada, apágalo aquí: la app vuelve al comportamiento de siempre al instante, sin descargar nada.',
   },
+  {
+    nombre: 'tiempos-al-registro',
+    título: 'Anotar también las horas',
+    explicación:
+      'Además del guardado de siempre, cada hora que escribas o borres deja su fila en el registro, con tu nombre y el momento en que la escribiste. Fase 3, primer paso. En pantalla no cambia NADA: las horas se siguen viendo y guardando igual que hoy, esto sólo añade el testigo en paralelo. Si falla, no estorba al guardado.',
+  },
 ];
 
 const FilaInterruptor: React.FC<{ fila: Fila }> = ({ fila }) => {

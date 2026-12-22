@@ -7,7 +7,9 @@ import { getFieldsByAirline } from '@/data/fieldDefinitions';
 import { useNavigate, useParams } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { useAppUpdate } from '@/hooks/useAppUpdate';
-import { TurnaroundTimes, AirlineCode, FieldValue, TimeValidationError, AIRLINES, getAirlinePrefix } from '@/types/turnaround';
+import { TurnaroundTimes, AirlineCode, FieldValue, TimeValidationError, AIRLINES, getAirlinePrefix, getTimeFieldsForAirline } from '@/types/turnaround';
+import { interruptorEncendido } from '@/lib/interruptores';
+import { cambiosDeTiempos, leerMemoria, guardarMemoria } from '@/lib/tiemposDelRegistro';
 import { getModelsForAirline } from '@/data/aircraftModels';
 import { validateTimes, formatDateTime } from '@/utils/timeValidation';
 import { useTurnarounds, idDelFallo } from '@/hooks/useTurnarounds';
@@ -117,13 +119,51 @@ const TurnaroundForm: React.FC = () => {
    * en paralelo, no la verdad, así que no puede retrasar ni romper el guardado
    * que sí cuenta: si falla, no avanza su marca y lo reintenta en el siguiente.
    */
-  const anotarBloques = useCallback((escalaId: string, valores: FieldValue[]) => {
+  const anotarBloques = useCallback((
+    escalaId: string,
+    valores: FieldValue[],
+    horasAhora?: TurnaroundTimes,
+  ) => {
     // Por referencia y no por cierre: los guardados de abajo son callbacks de
     // larga vida, y si capturasen esta función se quedarían con la aerolínea
     // que hubiera al crearse. El bloque de un campo se decide con la de ahora.
     const aerolinea = aerolineaParaAnotar.current;
     const equipaje = new Set(getFieldsByAirline(aerolinea).map((f) => f.id));
-    void registrarAnotaciones(escalaId, valores, quienFirma(), nombreParaAnotar.current, equipaje);
+    const yo = quienFirma();
+
+    /*
+     * Fase 3, primer paso: las horas también.
+     *
+     * `times` no guarda cuándo se escribió cada hora, así que el cuándo se
+     * averigua comparando con lo que se vio la vez anterior. Todo eso vive en
+     * `tiemposDelRegistro.ts`, que es puro y está probado; aquí sólo se le
+     * pasan las horas de ahora y la rejilla que corresponde a esta escala.
+     *
+     * Sale como `FieldValue` con el id `tiempos.<clave>`, así que de ahí para
+     * abajo no hay nada nuevo: la marca de agua, la pregunta al servidor para
+     * no repetir y el filtro de no firmar lo ajeno son los mismos.
+     *
+     * Al encenderlo a media escala, la primera pasada sella con la hora de
+     * ese momento todo lo que ya estuviera escrito. Es lo mismo que hicieron
+     * las bodegas en la fase 1 y no hay forma mejor: el cuándo de verdad de
+     * esas horas no lo sabe nadie, no está guardado en ninguna parte.
+     */
+    let todos = valores;
+    if (horasAhora && yo && interruptorEncendido('tiempos-al-registro')) {
+      const rejilla = getTimeFieldsForAirline(
+        aerolinea,
+        !!horasAhora.isRemote,
+        !!horasAhora.soloLlegada,
+        !!horasAhora.soloSalida,
+      );
+      const { valores: horas, memoria } = cambiosDeTiempos(
+        horasAhora, rejilla, leerMemoria(escalaId), Date.now(), yo,
+      );
+      guardarMemoria(escalaId, memoria);
+      todos = [...valores, ...horas];
+    }
+
+    void registrarAnotaciones(escalaId, todos, yo, nombreParaAnotar.current, equipaje);
   }, []);
   // El coordinador se escribe desde la cabecera, no desde la rejilla de horas.
   const [showCoordinador, setShowCoordinador] = useState(false);
@@ -839,7 +879,7 @@ const TurnaroundForm: React.FC = () => {
         horasEnServidor.current = finalTimes;
         setLastSaved(new Date());
         hasUnsavedChanges.current = false;
-        anotarBloques(id, safeFvs);
+        anotarBloques(id, safeFvs, finalTimes);
         // Don't clear draft on auto-save; keep as safety net until explicit manual save
       } catch (err) {
         console.warn('Auto-save to server failed, queuing offline:', err);
@@ -1026,7 +1066,7 @@ const TurnaroundForm: React.FC = () => {
             clearDraft(id);
             setSinConfirmar(false);
             marcarGuardado('servidor');
-            anotarBloques(id, safeFvs);
+            anotarBloques(id, safeFvs, finalTimes);
           }
         } else {
           const created = await createTurnaround(flightNumber, safeDate, selectedAirline, finalTimes, safeFvs, observations.trim());
@@ -1048,7 +1088,7 @@ const TurnaroundForm: React.FC = () => {
           clearDraft();
           savedAndNavigating.current = true;
           if (created) {
-            anotarBloques(created.id, safeFvs);
+            anotarBloques(created.id, safeFvs, finalTimes);
             navigate(`/turnaround/${created.id}`, { replace: true });
           } else {
             navigate('/', { replace: true });

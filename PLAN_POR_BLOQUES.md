@@ -273,11 +273,57 @@ un POST de **una fila**, donde antes entraban doce.
 ### Fase 3 — Bloque a bloque, y cada bloque su pantalla
 
 Tiempos, equipos, personal, meteo, incidencias. Cada bloque que se migra deja
-de ser un trozo del formulario de 2.023 líneas y pasa a ser su propia pantalla
+de ser un trozo del formulario de 2.063 líneas y pasa a ser su propia pantalla
 en flujo normal, sin `100vh` ni barras fijas por encima.
 
-`src/pages/TurnaroundForm.tsx` son 2.023 líneas **sin una sola prueba**. Cada
+`src/pages/TurnaroundForm.tsx` son 2.063 líneas **sin una sola prueba**. Cada
 bloque que salga de ahí sale con las suyas.
+
+#### Primer paso: las horas entran en el registro (v4.942)
+
+Ningún bloque puede mudarse a su propia pantalla mientras sus datos no existan
+en el registro, porque la pantalla nueva no va a leer del JSON de la escala.
+Así que lo primero de la fase 3 es para las horas lo que la fase 1 fue para las
+bodegas: **escribirlas en paralelo**, sin cambiar nada en pantalla.
+
+Y resultó que las horas no son como las bodegas. Una bodega ya era un
+`FieldValue`, con su `updatedAt` y su `updatedBy`; la fase 1 pudo anotarla tal
+cual. **Las horas no saben cuándo se escribieron**: `times` es un objeto plano
+de unas noventa claves que se reescribe entero y donde sólo está el valor. Sin
+el cuándo no hay registro, porque lo que decide qué vale es `anotado_en`.
+
+| Fichero | Qué hace |
+|---|---|
+| `src/lib/tiemposDelRegistro.ts` | Puro. Compara las horas de ahora con las de la última vez (`MemoriaDeTiempos`, en el almacén del móvil) y saca `FieldValue` con el id `tiempos.<clave>` |
+| `src/lib/anotaciones.ts` | El bloque `tiempos`, reconocido por el prefijo |
+| `src/lib/interruptores.ts` | El interruptor `tiempos-al-registro`, apagado por defecto |
+| `src/pages/TurnaroundForm.tsx` | `anotarBloques` recibe las horas y, con el interruptor encendido, las añade |
+
+Que salga como `FieldValue` es la decisión que lo sostiene todo: **la marca de
+agua, la pregunta al servidor para no repetir, el filtro de no firmar lo ajeno
+y el cotejo funcionan con las horas sin tocar una línea.**
+
+Reglas que se fijaron con pruebas (31 en el módulo):
+
+- Una hora que **no cambia conserva su instante**. Si volviera con la hora de
+  ahora, pasaría por delante de la marca de agua en cada guardado y el registro
+  se llenaría de filas idénticas: los duplicados del 21/12, otra vez.
+- Una hora **borrada se anota**, con el valor vacío. Borrar una hora mal
+  apuntada es media faena del turno, y si no se anotara el registro seguiría
+  enseñando lo que el agente quitó.
+- Una hora que **nunca tuvo valor no se anota**: serían ochenta filas vacías
+  por escala.
+- Una hora que **ya no está en la rejilla se conserva**: cambiar de modelo de
+  avión a media escala no puede borrar del registro lo que se apuntó cuando sí
+  se pedía.
+
+**Lo que este paso NO resuelve, y está escrito en la cabecera del módulo:** la
+memoria es de este aparato, así que un cambio que yo veo podría haberlo hecho
+otra persona y aquí se firmaría con mi nombre. Hoy da igual —el RLS no deja a
+nadie entrar en la escala de otro—, pero **el día que la fase 5 abra la lectura
+esto se queda corto** y las horas necesitarán autoría de verdad. Con las
+bodegas ese fallo sólo apareció cuando hubo dos aparatos; aquí se sabe de
+antemano.
 
 ### Fase 4 — Dejar de escribir el bloque JSON
 

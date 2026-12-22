@@ -56,6 +56,21 @@ const campo = (id: string, valor: string, cuando: number): FieldValue =>
   ({ fieldDefinitionId: id, value: valor, updatedAt: new Date(cuando) }) as FieldValue;
 
 describe('bloqueDelCampo', () => {
+  it('una hora es del bloque tiempos, por su prefijo', () => {
+    expect(bloqueDelCampo('tiempos.chocksOnArrival')).toBe('tiempos');
+    expect(bloqueDelCampo('tiempos.cargoArrival')).toBe('tiempos');
+  });
+
+  /*
+   * Las horas ganan: el prefijo lo pone `tiemposDelRegistro.ts` y no se
+   * adivina, mientras que la lista de equipaje viene de la aerolínea y podría
+   * tener un campo que se llamara igual que una clave de `times`.
+   */
+  it('y gana al equipaje si alguna aerolínea llamara igual a un campo suyo', () => {
+    const equipaje = new Set(['tiempos.chocksOff']);
+    expect(bloqueDelCampo('tiempos.chocksOff', equipaje)).toBe('tiempos');
+  });
+
   it('las bodegas reales del 20/12 caen en bodegas', () => {
     expect(bloqueDelCampo('wizz-hold-a32111')).toBe('bodegas');
     expect(bloqueDelCampo('wizz-hold-a32133')).toBe('bodegas');

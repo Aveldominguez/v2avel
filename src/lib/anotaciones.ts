@@ -20,9 +20,10 @@
 import { supabase } from '@/integrations/supabase/client';
 import { isBackendReachable } from '@/lib/backendReachability';
 import { nombreDelAparato } from '@/lib/cabeceraDelMovil';
+import { esCampoDeTiempo } from '@/lib/tiemposDelRegistro';
 import type { FieldValue } from '@/types/turnaround';
 
-export type Bloque = 'bodegas' | 'equipaje' | 'pesos' | 'otros';
+export type Bloque = 'bodegas' | 'tiempos' | 'equipaje' | 'pesos' | 'otros';
 
 export interface AnotacionNueva {
   escala_id: string;
@@ -45,6 +46,10 @@ export interface AnotacionNueva {
  * tiene a mano.
  */
 export function bloqueDelCampo(campo: string, camposDeEquipaje?: Set<string>): Bloque {
+  // Las horas llevan su prefijo puesto desde `tiemposDelRegistro.ts`, así que
+  // no hay nada que adivinar. Va primero: una hora es una hora aunque alguna
+  // aerolínea llame a un campo de equipaje igual que a una clave de `times`.
+  if (esCampoDeTiempo(campo)) return 'tiempos';
   if (camposDeEquipaje?.has(campo)) return 'equipaje';
   if (campo.includes('-hold-')) return 'bodegas';
   if (/-comp\d|-bulk|-fwd$|-aft$|-modo$|-content$/.test(campo)) return 'bodegas';

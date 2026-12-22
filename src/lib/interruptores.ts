@@ -16,7 +16,7 @@
  */
 import { useSyncExternalStore } from 'react';
 
-export type Interruptor = 'bodegas-del-registro';
+export type Interruptor = 'bodegas-del-registro' | 'tiempos-al-registro';
 
 export const ENCENDIDO = 'sí';
 
