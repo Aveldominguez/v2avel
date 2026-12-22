@@ -1,10 +1,8 @@
 import React, { useState } from 'react';
 import { Stethoscope, Loader2, Check } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from '@/hooks/use-toast';
-import { diarioComoTexto, resumirDiario, marcarDiarioEnviado } from '@/lib/diario';
-import { cabeceraDelMovil } from '@/lib/cabeceraDelMovil';
+import { enviarElDiario } from '@/lib/enviarElDiario';
 import { cn } from '@/lib/utils';
 
 /**
@@ -33,50 +31,25 @@ export const EnviarDiario: React.FC<{ className?: string; onDone?: () => void }>
   const enviar = async () => {
     if (!user || enviando) return;
     setEnviando(true);
-    try {
-      const r = resumirDiario();
+    // `true` es forzar: si el agente pulsa, se manda aunque no haya nada
+    // nuevo. Lo de decidir si vale la pena es cosa del envío automático.
+    const qué = await enviarElDiario({ id: user.id, email: user.email }, { tipo: 'botón' }, true);
+    setEnviando(false);
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { error } = await (supabase as any).from('issue_reports').insert({
-        user_id: user.id,
-        user_email: user.email ?? null,
-        // Un resumen en la descripción para no tener que abrir el diario sólo
-        // para saber si trae algo.
-        /*
-         * El resumen cuenta LO NUEVO, no el diario entero.
-         *
-         * El diario no se poda, así que contar el total hacía que la
-         * congelación del 09/12 saliera en todos los envíos. El 16/12 dos
-         * reportes distintos decían «1 congelación» y era la misma de una
-         * semana antes: se perdió una tarde mirando un fallo que ya estaba
-         * mirado. Lo viejo se sigue diciendo, pero aparte y con su nombre.
-         */
-        description: `Diario enviado desde la app · ${r.nuevas} anotaciones nuevas (${r.total} en total)`
-          + (r.bloqueos ? ` · ${r.bloqueos} congelación(es) NUEVA(S)` : '')
-          + (r.errores ? ` · ${r.errores} error(es) nuevo(s)` : '')
-          + (r.bloqueosViejos ? ` · (${r.bloqueosViejos} congelación(es) ya enviada(s) antes)` : ''),
-        diagnostico: `${cabeceraDelMovil()}\n\n${diarioComoTexto()}`,
-        screenshot_urls: [],
-      });
-      if (error) throw error;
-
-      marcarDiarioEnviado();
+    if (qué === 'enviado') {
       setEnviado(true);
       toast({
         title: 'Diario enviado',
         description: 'Gracias. Con esto se puede ver qué pasó sin que tengas que contarlo.',
       });
       onDone?.();
-    } catch (e) {
-      console.error('No se pudo enviar el diario:', e);
-      toast({
-        title: 'No se pudo enviar',
-        description: 'Sin cobertura no se puede. Inténtalo cuando tengas señal; no se pierde nada.',
-        variant: 'destructive',
-      });
-    } finally {
-      setEnviando(false);
+      return;
     }
+    toast({
+      title: 'No se pudo enviar',
+      description: 'Sin cobertura no se puede. Inténtalo cuando tengas señal; no se pierde nada.',
+      variant: 'destructive',
+    });
   };
 
   return (

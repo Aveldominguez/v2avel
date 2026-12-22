@@ -30,7 +30,13 @@ const FILAS: Fila[] = [
     nombre: 'tiempos-al-registro',
     título: 'Anotar también las horas',
     explicación:
-      'Además del guardado de siempre, cada hora que escribas o borres deja su fila en el registro, con tu nombre y el momento en que la escribiste. Fase 3, primer paso. En pantalla no cambia NADA: las horas se siguen viendo y guardando igual que hoy, esto sólo añade el testigo en paralelo. Si falla, no estorba al guardado.',
+      'Encendido por defecto desde la v4.944. Además del guardado de siempre, cada hora que escribas o borres deja su fila en el registro, con tu nombre y el momento en que la escribiste. Fase 3, primer paso. En pantalla no cambia NADA: las horas se siguen viendo y guardando igual que hoy, esto sólo añade el testigo en paralelo. Si falla, no estorba al guardado; y si lo apagas aquí, se queda apagado en este móvil.',
+  },
+  {
+    nombre: 'diario-al-calzar',
+    título: 'Mandar el diario al calzar (temporal)',
+    explicación:
+      'Encendido por defecto desde la v4.944, y para quitarlo cuando sobre. Al apuntar Calzos Llegada y Calzos Salida, el móvil manda solo su diario al panel de reportes: una vez por cada calzo y por cada escala, sin avisar en pantalla y sin retrasar el guardado. Está para recoger datos mientras se cierran las fases del registro; si no trae nada nuevo, no manda nada.',
   },
 ];
 
@@ -62,7 +68,8 @@ export const InterruptoresCard: React.FC = () => (
         Interruptores de fase
       </CardTitle>
       <p className="text-xs text-muted-foreground">
-        Valen sólo para este móvil y se guardan en él. Apagado es siempre lo de siempre.
+        Valen sólo para este móvil y se guardan en él. Cada uno trae su posición de
+        fábrica; lo que cambies aquí manda sobre ella y aguanta de un día para otro.
       </p>
     </CardHeader>
     <CardContent className="space-y-3">

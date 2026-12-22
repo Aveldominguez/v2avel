@@ -3,6 +3,7 @@ import { useMyProfile } from '@/hooks/useMyProfile';
 import { registrarAnotaciones } from '@/lib/anotaciones';
 import { useAnotacionesEnVivo } from '@/hooks/useAnotacionesEnVivo';
 import { quienFirma } from '@/lib/autoria';
+import { CALZOS, diarioAlCalzar } from '@/lib/diarioAlCalzar';
 import { getFieldsByAirline } from '@/data/fieldDefinitions';
 import { useNavigate, useParams } from 'react-router-dom';
 import { cn } from '@/lib/utils';
@@ -872,6 +873,43 @@ const TurnaroundForm: React.FC = () => {
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [flushDraft]);
+
+  /*
+   * El diario se manda solo al apuntar una hora de calzos.
+   *
+   * Temporal, para la temporada de las fases 3 a 5 (ver `diarioAlCalzar.ts`).
+   * Toda la decisión está allí y está probada; aquí sólo se le cuenta qué
+   * valor tenía la hora y cuál tiene ahora.
+   *
+   * LA PRIMERA PASADA NO MANDA NADA, SÓLO SE ENTERA DE CÓMO ESTABA LA ESCALA.
+   *
+   * Si no, abrir una escala ya calzada contaría como calzar: pasaría de
+   * «nada» a «10:25» en el primer render y mandaría un reporte por cada vez
+   * que alguien la abre. Una escala terminada se abre muchas veces.
+   *
+   * Y por eso espera a `loading`: mientras la escala se está trayendo, las
+   * horas están vacías. Sin esperar, la propia carga sería el salto de
+   * «nada» a «10:25», que es justo lo que no se quiere contar.
+   */
+  const calzosComoEstaban = useRef<Record<string, unknown> | null>(null);
+  useEffect(() => {
+    if (!isEditing || !id || loading) return;
+    const ahora: Record<string, unknown> = {};
+    for (const clave of Object.keys(CALZOS)) {
+      ahora[clave] = (times as unknown as Record<string, unknown>)[clave];
+    }
+    const antes = calzosComoEstaban.current;
+    calzosComoEstaban.current = ahora;
+    if (!antes) return;
+
+    for (const clave of Object.keys(CALZOS)) {
+      diarioAlCalzar(
+        { id: quienFirma() ?? '', email: null },
+        id, clave, antes[clave], ahora[clave],
+        flightNumber || '(sin vuelo)',
+      );
+    }
+  }, [isEditing, id, loading, times, flightNumber]);
 
   const autoSaveToServer = useCallback(async () => {
     if (!isEditing || !id || !flightNumber.trim()) return;
