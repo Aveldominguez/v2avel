@@ -1525,3 +1525,43 @@ una escala, la explicación más simple encajaba y era la equivocada; lo que la
 descartó fue mirar el `creado_en`, o sea **cuándo lo recibió el servidor**, no
 cuándo dice el móvil que se escribió. Al diagnosticar concurrencia, la hora
 del que la sufre vale menos que la del que la ve llegar.
+
+## La W9001 (22/12/2026): lo que enseñó la primera escala de prueba
+
+Escala inventada en producción con el usuario `pruebas@devavel.com`, Wizz
+Air A321, doce horas y los interruptores del registro encendidos. Salió
+bien lo que se iba a comprobar y salieron tres cosas que no se buscaban.
+
+**Lo que se comprobó y está bien.** `tiempos.dock2`, `tiempos.dock3` y
+`tiempos.cargoDoorsClosed` dejan su fila. Catorce filas, trece campos,
+**cero duplicadas** con el índice único puesto. Ninguna fila de «no»: de
+las siete casillas de sí/no de la escala, las seis que nadie tocó no
+dejaron nada, y la que se marcó y se desmarcó dejó dos filas, `sí` y
+luego vacía, con veintiún segundos entre una y otra.
+
+**1. El interruptor está apagado en cada aparato nuevo.** La primera
+pasada no anotó ni una fila, y no era un fallo del código:
+`tiempos-al-registro` vive en el `localStorage` de cada móvil y nace
+apagado. El móvil del usuario lo tiene encendido; cualquier otro, no. O
+sea que hoy el registro de horas sólo existe en los aparatos donde
+alguien lo encendió a mano, y eso la fase 5 no lo soporta.
+
+**2. `pushBackTime` tampoco salía en ninguna rejilla.** La escala guardó
+`pushBackTime: "10:30"` y el registro no tenía la fila. Lo añade
+`getPushBackField()`, una función suelta que ningún selector llama —
+exactamente el mismo agujero que los muelles, encontrado una semana
+después y por el mismo método: comparar lo que hay en la escala contra lo
+que hay en el registro, campo a campo.
+
+**3. La protección apagaba el registro entero.** Al saltar, el guardado
+automático se iba con un `return` antes de llamar a `anotarBloques`, así
+que mientras el aviso estaba puesto no se anotaba nada de nada. En la
+A3700 y la W61701 del 22/12 eso fueron dos horas de trabajo que no
+llegaron a ninguna parte. No tenía por qué: `anotaciones` sólo añade
+filas, nunca borra ni pisa ninguna, y por construcción no puede causar el
+daño del que esa protección defiende.
+
+**La lección.** Un campo que la pantalla añade por su cuenta no existe
+para nada que lea la rejilla — ni el PDF, ni el registro. Van tres:
+`dock2`, `dock3` y `pushBackTime`. La forma de encontrarlos no es leer
+código, es coger una escala real y restar.
