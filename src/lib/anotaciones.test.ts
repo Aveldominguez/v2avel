@@ -17,6 +17,10 @@ vi.mock('@/integrations/supabase/client', () => {
   const cadena = () => {
     const eslabón = {
       insert: (...a: unknown[]) => insert(...a),
+      // Desde el 22/12/2026 se manda con `upsert` + `ignoreDuplicates`, para
+      // que el índice único de la base no tumbe tandas enteras. Comparte espía
+      // con `insert` a propósito: lo que las pruebas miran son las filas.
+      upsert: (...a: unknown[]) => insert(...a),
       select: () => eslabón,
       eq: () => eslabón,
       limit: () => Promise.resolve(loQueHay()),
@@ -46,6 +50,7 @@ import {
   marcaDeLaEscala,
   guardarMarca,
   registrarAnotaciones,
+  olvidarLaFila,
 } from './anotaciones';
 
 const ESCALA = '30151736-09e4-48d3-be62-e1642a271529';
@@ -152,6 +157,7 @@ describe('registrarAnotaciones', () => {
     // La caché de «lo que el servidor ya tiene» vive en el módulo y
     // sobreviviría de una prueba a otra.
     olvidarLoYaAnotado();
+    olvidarLaFila();
     insert.mockReset();
     insert.mockResolvedValue({ error: null });
     loQueHay.mockClear();
@@ -178,6 +184,97 @@ describe('registrarAnotaciones', () => {
       dispositivo: 'iPhone 18.7',
     });
     expect(filas[0].anotado_en).toBe(new Date(1766217000000).toISOString());
+  });
+
+  /*
+   * El duplicado de la W61701, 22/12/2026.
+   *
+   * Entre 33 filas salió una repetida: la bodega 2 de proa con «16BY» dos
+   * veces, el mismo `anotado_en` al milisegundo. Ni la marca de agua ni la
+   * pregunta al servidor podían verlo: las dos comparan con lo que YA está
+   * anotado, no la tanda contra sí misma.
+   */
+  it('dos veces el mismo campo y el mismo instante van en una sola fila', async () => {
+    const repetido = [
+      campo('wizz-hold-a32132', '16BY', 1766217000000),
+      campo('wizz-hold-a32132', '16BY', 1766217000000),
+    ];
+    const n = await registrarAnotaciones(ESCALA, repetido, AGENTE, 'Abel');
+    expect(n).toBe(1);
+    expect(insert.mock.calls[0][0]).toHaveLength(1);
+  });
+
+  it('el mismo campo en DOS instantes distintos sí son dos filas', async () => {
+    const dos = [
+      campo('wizz-hold-a32132', '16BY', 1766217000000),
+      campo('wizz-hold-a32132', '17BY', 1766217060000),
+    ];
+    const n = await registrarAnotaciones(ESCALA, dos, AGENTE, 'Abel');
+    expect(n).toBe(2);
+    expect(insert.mock.calls[0][0].map((f: { valor: string }) => f.valor)).toEqual(['16BY', '17BY']);
+  });
+
+  /*
+   * Los duplicados del 22/12/2026, que aparecieron en LAS TRES escalas con
+   * horas y no en una. Lo que los causa no es la tanda contra sí misma —eso
+   * también se tapó— sino dos guardados a la vez: 94 ms de diferencia en la
+   * PC1101 y 71 ms en la W61701, medidos por el `creado_en` del servidor.
+   */
+  it('dos guardados a la vez no mandan lo mismo dos veces', async () => {
+    const valores = once();
+    // Sin esperar al primero, que es justo lo que hace el formulario.
+    const [a, b] = await Promise.all([
+      registrarAnotaciones(ESCALA, valores, AGENTE, 'Abel'),
+      registrarAnotaciones(ESCALA, valores, AGENTE, 'Abel'),
+    ]);
+    expect(a + b).toBe(11);
+    const filas = insert.mock.calls.flatMap((c) => c[0] as unknown[]);
+    expect(filas).toHaveLength(11);
+  });
+
+  it('el segundo en la fila sí manda lo que el primero no llevaba', async () => {
+    const tarde = campo('wizz-hold-a32132', '16BY', 1766217000000 + 99_000);
+    const [a, b] = await Promise.all([
+      registrarAnotaciones(ESCALA, once(), AGENTE, 'Abel'),
+      registrarAnotaciones(ESCALA, [...once(), tarde], AGENTE, 'Abel'),
+    ]);
+    expect(a + b).toBe(12);
+    const filas = insert.mock.calls.flatMap((c) => c[0] as unknown[]) as { campo: string }[];
+    expect(filas.filter((f) => f.campo === 'wizz-hold-a32132')).toHaveLength(1);
+  });
+
+  /*
+   * El tercer duplicado de la PC1101 llegó SEIS MINUTOS después, no en la
+   * misma milésima: para eso la marca tenía que haber bajado. Y bajaba, porque
+   * el último en terminar escribía la suya aunque fuera más baja.
+   */
+  it('la marca no retrocede aunque el último guardado lleve menos', async () => {
+    await registrarAnotaciones(ESCALA, once(), AGENTE, 'Abel');
+    const alta = marcaDeLaEscala(ESCALA);
+    guardarMarca(ESCALA, alta - 60_000);
+    expect(marcaDeLaEscala(ESCALA)).toBe(alta);
+  });
+
+  it('y por eso no se reanota lo de antes en el guardado siguiente', async () => {
+    const valores = once();
+    await registrarAnotaciones(ESCALA, valores, AGENTE, 'Abel');
+    guardarMarca(ESCALA, 1766217000000 - 1);
+    insert.mockClear();
+    const n = await registrarAnotaciones(ESCALA, valores, AGENTE, 'Abel');
+    expect(n).toBe(0);
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  /*
+   * Y esto es lo que permite crear el índice único sin romper nada: una fila
+   * que ya esté no puede tumbar la tanda entera.
+   */
+  it('se manda tolerando choques, para que el índice único no atasque nada', async () => {
+    await registrarAnotaciones(ESCALA, once(), AGENTE, 'Abel');
+    expect(insert.mock.calls[0][1]).toMatchObject({
+      onConflict: 'escala_id,campo,anotado_en',
+      ignoreDuplicates: true,
+    });
   });
 
   it('el segundo guardado no repite lo ya anotado', async () => {
@@ -250,6 +347,7 @@ describe('nunca se firma el trabajo de otro', () => {
   beforeEach(() => {
     localStorage.clear();
     olvidarLoYaAnotado();
+    olvidarLaFila();
     insert.mockReset();
     insert.mockResolvedValue({ error: null });
     loQueHay.mockClear();
@@ -339,6 +437,7 @@ describe('no mandar dos veces lo que el servidor ya tiene', () => {
   beforeEach(() => {
     localStorage.clear();
     olvidarLoYaAnotado();
+    olvidarLaFila();
     insert.mockReset();
     insert.mockResolvedValue({ error: null });
     loQueHay.mockClear();

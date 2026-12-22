@@ -58,9 +58,12 @@ describe('el valor como texto', () => {
     expect(textoDeTiempo(undefined)).toBe('');
   });
 
-  it('un sí/no se escribe en palabras, que es como se lee', () => {
+  it('un sí se escribe en palabras, que es como se lee', () => {
     expect(textoDeTiempo(true)).toBe('sí');
-    expect(textoDeTiempo(false)).toBe('no');
+  });
+
+  it('una casilla sin marcar no es un dato: sale vacía, no «no»', () => {
+    expect(textoDeTiempo(false)).toBe('');
   });
 
   it('un recuento es su número', () => {
@@ -193,10 +196,12 @@ describe('comparar las horas con las de la última vez', () => {
     expect(r.valores[0]).toMatchObject({ fieldDefinitionId: 'tiempos.cargoArrival', value: 'sí' });
   });
 
-  it('pasar de sí a no es un cambio, no un borrado', () => {
+  // Desmarcar es un cambio y deja fila. Lo que cambió el 22/12 es el valor con
+  // el que la deja: vacío, igual que una hora borrada. Ver la W61701, abajo.
+  it('pasar de marcada a sin marcar es un cambio, no un olvido', () => {
     const memoria: MemoriaDeTiempos = { 'tiempos.cargoArrival': { v: 'sí', t: AYER } };
     const r = cambiosDeTiempos({ cargoArrival: false }, campos('cargoArrival'), memoria, HOY, 'yo');
-    expect(r.valores[0].value).toBe('no');
+    expect(r.valores[0].value).toBe('');
     expect(r.cambiadas).toBe(1);
   });
 
@@ -205,6 +210,113 @@ describe('comparar las horas con las de la última vez', () => {
     const dos = cambiosDeTiempos({ chocksOff: '12:00' }, campos('chocksOff'), uno.memoria, HOY, 'yo');
     expect(dos.cambiadas).toBe(0);
     expect(dos.valores[0].updatedAt.getTime()).toBe(AYER);
+  });
+});
+
+/*
+ * Lo que enseñó la primera escala real con esto encendido.
+ *
+ * W61701 del 22/12/2026, Wizz en puerta. 17 filas de horas, y el cotejo
+ * contra la escala salió limpio: las 15 claves anotadas coincidían con lo
+ * que tenía `times`. Pero seis de esas filas no decían nada.
+ */
+describe('la memoria que dejó la v4.942', () => {
+  it('un «no» guardado por la versión anterior se lee como vacío', () => {
+    localStorage.setItem('v2avel.tiempos.esc', JSON.stringify({
+      'tiempos.aviArrival': { v: 'no', t: AYER },
+      'tiempos.chocksOff': { v: '10:53', t: AYER },
+    }));
+    expect(leerMemoria('esc')).toEqual({
+      'tiempos.aviArrival': { v: '', t: AYER },
+      'tiempos.chocksOff': { v: '10:53', t: AYER },
+    });
+  });
+
+  it('así no deja una fila de borrado por cada casilla sin tocar', () => {
+    localStorage.setItem('v2avel.tiempos.esc', JSON.stringify({
+      'tiempos.aviArrival': { v: 'no', t: AYER },
+    }));
+    const r = cambiosDeTiempos(
+      { aviArrival: false } as unknown as Parameters<typeof cambiosDeTiempos>[0],
+      campos('aviArrival'), leerMemoria('esc'), HOY, 'yo',
+    );
+    expect(r.cambiadas).toBe(0);
+    expect(r.valores[0].updatedAt.getTime()).toBe(AYER);
+  });
+});
+
+describe('los muelles de más', () => {
+  it('pedir 1ª Muelle pide también el 2º, el 3º y el 4º', () => {
+    expect(clavesDeTiempos(campos('dock1'))).toEqual(['dock1', 'dock2', 'dock3', 'dock4']);
+  });
+
+  it('las horas de la W61701 que se habían quedado fuera', () => {
+    const r = cambiosDeTiempos(
+      { dock1: '09:58', dock2: '10:17', dock3: '10:24' } as unknown as Parameters<typeof cambiosDeTiempos>[0],
+      campos('dock1'), {}, HOY, 'yo',
+    );
+    expect(r.valores.map((v) => `${v.fieldDefinitionId}=${v.value}`)).toEqual([
+      'tiempos.dock1=09:58', 'tiempos.dock2=10:17', 'tiempos.dock3=10:24',
+    ]);
+  });
+
+  it('los muelles que no se usan no dejan fila', () => {
+    const r = cambiosDeTiempos(
+      { dock1: '09:58' } as unknown as Parameters<typeof cambiosDeTiempos>[0],
+      campos('dock1'), {}, HOY, 'yo',
+    );
+    expect(r.valores).toHaveLength(1);
+  });
+});
+
+describe('la W61701: seis filas que no decían nada', () => {
+  it('las casillas apagadas de una escala normal no dejan ni una fila', () => {
+    const r = cambiosDeTiempos(
+      {
+        aviArrival: false, aviDeparture: false, acu: false, asu: false,
+        mailArrival: false, cargoArrival: false, chocksOnArrival: '09:28',
+      } as unknown as Parameters<typeof cambiosDeTiempos>[0],
+      campos('aviArrival', 'aviDeparture', 'acu', 'asu', 'mailArrival',
+             'cargoArrival', 'chocksOnArrival'),
+      {}, HOY, 'yo',
+    );
+    expect(r.valores.map((v) => v.fieldDefinitionId)).toEqual(['tiempos.chocksOnArrival']);
+    expect(r.cambiadas).toBe(1);
+  });
+
+  /*
+   * Y lo que importa: no se pierde nada por esto. Desmarcar una casilla que
+   * estaba marcada SÍ es un dato —dice «ya no»— y deja su fila, igual que una
+   * hora borrada. Lo único que no deja fila es lo que nunca estuvo.
+   */
+  it('desmarcar una casilla que estaba marcada sí se anota, con valor vacío', () => {
+    const memoria: MemoriaDeTiempos = { 'tiempos.aviArrival': { v: 'sí', t: AYER } };
+    const r = cambiosDeTiempos(
+      { aviArrival: false } as unknown as Parameters<typeof cambiosDeTiempos>[0],
+      campos('aviArrival'), memoria, HOY, 'yo',
+    );
+    expect(r.valores).toHaveLength(1);
+    expect(r.valores[0].value).toBe('');
+    expect(r.valores[0].updatedAt.getTime()).toBe(HOY);
+    expect(r.cambiadas).toBe(1);
+  });
+
+  it('una casilla marcada deja su fila', () => {
+    const r = cambiosDeTiempos(
+      { aviArrival: true } as unknown as Parameters<typeof cambiosDeTiempos>[0],
+      campos('aviArrival'), {}, HOY, 'yo',
+    );
+    expect(r.valores[0].value).toBe('sí');
+  });
+
+  it('una casilla apagada que sigue apagada no vuelve a contar', () => {
+    const memoria: MemoriaDeTiempos = { 'tiempos.aviArrival': { v: '', t: AYER } };
+    const r = cambiosDeTiempos(
+      { aviArrival: false } as unknown as Parameters<typeof cambiosDeTiempos>[0],
+      campos('aviArrival'), memoria, HOY, 'yo',
+    );
+    expect(r.cambiadas).toBe(0);
+    expect(r.valores[0].updatedAt.getTime()).toBe(AYER);
   });
 });
 

@@ -303,7 +303,7 @@ Que salga como `FieldValue` es la decisión que lo sostiene todo: **la marca de
 agua, la pregunta al servidor para no repetir, el filtro de no firmar lo ajeno
 y el cotejo funcionan con las horas sin tocar una línea.**
 
-Reglas que se fijaron con pruebas (31 en el módulo):
+Reglas que se fijaron con pruebas (39 en el módulo):
 
 - Una hora que **no cambia conserva su instante**. Si volviera con la hora de
   ahora, pasaría por delante de la marca de agua en cada guardado y el registro
@@ -324,6 +324,60 @@ nadie entrar en la escala de otro—, pero **el día que la fase 5 abra la lectu
 esto se queda corto** y las horas necesitarán autoría de verdad. Con las
 bodegas ese fallo sólo apareció cuando hubo dos aparatos; aquí se sabe de
 antemano.
+
+#### Probado en rampa: la W61701 del 22/12/2026 (v4.943)
+
+Primera escala real con el interruptor encendido. Wizz en puerta, 33 filas,
+17 de horas. **El cotejo salió limpio**: las 15 claves anotadas coincidían una
+a una con lo que tenía `times`, y la corrección en vivo quedó escrita tal como
+pasó —Inicio Carga a las 09:37, borrado once segundos después, y esa misma
+hora puesta en Inicio Descarga, que era su sitio—. Eso es exactamente lo que
+la fase 3 tenía que demostrar: que el registro cuenta la escala.
+
+Y salió lo que no se ve en las pruebas:
+
+| Lo que apareció | Por qué | Arreglado en |
+|---|---|---|
+| Tres horas sin fila: 2ª Muelle, 3ª Muelle, Cierre Puertas Bodega | La rejilla se pedía con `getTimeFieldsForAirline`, el selector **heredado**; la pantalla usa `getEscalaTimeFields` | v4.943 |
+| Seis filas de sí/no en «no» por escala | Una casilla sin marcar no es un dato; ahora `false` sale vacío | v4.943 |
+| **22 filas duplicadas** en 4 escalas (10 de ellas en la PC1101) | **Dos guardados a la vez**, más una marca de agua que podía retroceder | v4.943 |
+
+Los muelles de más (2ª, 3ª, 4ª) no los lista **ningún** selector: la pantalla
+los añade con el botón «+» de 1ª Muelle. El registro se los añade por su
+cuenta; **el PDF sigue sin exportarlos**, y eso se arregla en su sitio.
+
+#### Y la base de datos, en este orden
+
+El índice único iba a ser lo primero y habría sido un error. **Primero la app,
+después la limpieza, y el índice el último.**
+
+Con la v4.942 todavía en el móvil, un `insert` al que el índice rechace una
+sola fila tumba la tanda entera —en Postgres o entran todas o ninguna—, la
+marca no avanza y las filas nuevas de esa tanda no entran nunca. La protección
+provocaría el atasco. La v4.943 manda con `on conflict do nothing`, y por eso
+tiene que estar arriba antes.
+
+Y el índice **no se puede crear mientras haya duplicados**: hay 22 filas de
+más en 206 (10 de la escala de pruebas del 21/12, 12 de las escalas del 22).
+Las del 21/12 se guardaban como prueba del fallo; esa prueba ya está escrita
+en `HISTORIAL_DE_FALLOS.md`, que es donde tiene que vivir.
+
+```sql
+-- 1. Sobra todo menos la primera de cada (escala, campo, instante).
+with sobran as (
+  select id from (
+    select id, row_number() over (
+      partition by escala_id, campo, anotado_en order by creado_en, id
+    ) as n
+    from public.anotaciones
+  ) t where n > 1
+)
+delete from public.anotaciones where id in (select id from sobran);
+
+-- 2. Y ya no vuelve a pasar, venga de donde venga.
+create unique index if not exists anotaciones_una_por_campo_e_instante
+  on public.anotaciones (escala_id, campo, anotado_en);
+```
 
 ### Fase 4 — Dejar de escribir el bloque JSON
 

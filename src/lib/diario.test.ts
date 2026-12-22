@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { anotar, leerDiario, borrarDiario, diarioComoTexto, resumirDiario, marcarDiarioEnviado } from './diario';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { anotar, leerDiario, borrarDiario, diarioComoTexto, resumirDiario, marcarDiarioEnviado, engancharDiario } from './diario';
 
 /**
  * El diario es lo que convierte «otra vez se bloqueó» en «aquí está la causa».
@@ -163,5 +163,44 @@ describe('qué trae de nuevo el diario', () => {
       { t: new Date().toISOString(), tipo: 'aviso', texto: 'de antes' },
     ]));
     expect(diarioComoTexto()).toContain('versión sin registrar');
+  });
+});
+
+/*
+ * Lo que `console.error` deja escrito.
+ *
+ * Es la entrada principal del diario —casi todo lo que se lee de un fallo
+ * entra por aquí— y no tenía ni una prueba. El 22/12/2026 dejó escrito
+ * «Error saving: [object Object]» en el instante exacto en que nació la
+ * W61701, y con eso no se pudo averiguar nada.
+ */
+describe('lo que console.error deja escrito', () => {
+  let soltar: () => void;
+  beforeEach(() => {
+    borrarDiario();
+    soltar = engancharDiario();
+  });
+  afterEach(() => soltar());
+
+  const ultima = () => leerDiario().at(-1)?.texto ?? '';
+
+  it('un error de Supabase sale legible, no como objeto', () => {
+    console.error('Error saving:', { message: 'JWT expired', code: 'PGRST301' });
+    expect(ultima()).toContain('JWT expired');
+    expect(ultima()).not.toContain('[object Object]');
+  });
+
+  it('un Error cuyo mensaje no dice nada se identifica igual', () => {
+    const e = new Error('[object Object]');
+    e.name = 'PostgrestError';
+    console.error('Error saving:', e);
+    expect(ultima()).toContain('Error saving:');
+    expect(ultima()).toContain('PostgrestError');
+    expect(ultima()).not.toContain('[object Object]');
+  });
+
+  it('un Error normal conserva su mensaje tal cual', () => {
+    console.error('Error saving:', new Error('Load failed'));
+    expect(ultima()).toBe('Error saving: Load failed');
   });
 });

@@ -59,12 +59,24 @@ export type MemoriaDeTiempos = Record<string, { v: string; t: number }>;
  * El valor de una hora, como texto.
  *
  * `times` mezcla horas, textos, números y síes/noes en el mismo objeto, y el
- * registro guarda texto. Un booleano se escribe «sí»/«no» y no `true`/`false`
+ * registro guarda texto. Un booleano marcado se escribe «sí» y no `true`
  * porque esto se lee en pantalla y en el PDF.
+ *
+ * UNA CASILLA SIN MARCAR NO ES UN DATO, y por eso `false` sale vacío.
+ *
+ * Se vio en la W61701 del 22/12/2026, la primera escala real con esto
+ * encendido: la primera pasada dejó seis filas que no decían nada —avi de
+ * llegada «no», avi de salida «no», acu «no», asu «no», correo «no», cargo
+ * «no»— porque en una escala normal esas casillas nacen apagadas y nadie las
+ * toca. Anotar eso es llenar el registro de ruido en cada escala.
+ *
+ * Y no se pierde nada: `false` se trata igual que una hora borrada. Si estaba
+ * marcada y se desmarca, la fila sale con el valor vacío, que es exactamente
+ * lo que significa «ya no». Lo que no deja fila es lo que nunca estuvo.
  */
 export const textoDeTiempo = (valor: unknown): string => {
   if (valor === null || valor === undefined) return '';
-  if (typeof valor === 'boolean') return valor ? 'sí' : 'no';
+  if (typeof valor === 'boolean') return valor ? 'sí' : '';
   if (typeof valor === 'number') return Number.isFinite(valor) ? String(valor) : '';
   if (typeof valor === 'string') return valor.trim();
   return '';
@@ -78,16 +90,38 @@ export const textoDeTiempo = (valor: unknown): string => {
  * urls de los adjuntos. Anotar eso aquí sería meter cuatro bloques en uno.
  *
  * La lista buena es la que ya usa la pantalla para pintar la rejilla
- * (`getTimeFieldsForAirline`), y depende de la aerolínea. Se le añaden los
+ * (`getEscalaTimeFields`), y depende de la aerolínea. Se le añaden los
  * `countKey`, que son el recuento que acompaña a un sí/no (cuerdas, aros) y
  * que viven en otra clave.
  */
+/**
+ * Los muelles de más, que no están en ninguna rejilla.
+ *
+ * 2ª, 3ª y 4ª Muelle no los lista ningún selector: la pantalla los añade
+ * sobre la marcha con el botón «+» que cuelga de 1ª Muelle. Como nadie los
+ * declara, el registro tampoco los veía: la W61701 del 22/12/2026 tiene 2ª
+ * Muelle a las 10:17 y 3ª a las 10:24, y ninguna de las dos dejó fila.
+ *
+ * Van colgados de `dock1`, igual que en la pantalla: donde se pide el primer
+ * muelle se piden todos. Si no se ha usado ninguno no pasa nada, porque una
+ * hora sin valor y sin pasado no se anota.
+ *
+ * OJO: el PDF arrastra este mismo hueco —también pide la rejilla y tampoco
+ * recibe estos tres—, pero eso se arregla en su sitio, no aquí.
+ */
+const MUELLES_DE_MAS: Record<string, readonly string[]> = {
+  dock1: ['dock2', 'dock3', 'dock4'],
+};
+
 export function clavesDeTiempos(
   campos: readonly Pick<TimeFieldConfig, 'key' | 'countKey'>[],
 ): string[] {
   const vistas = new Set<string>();
   for (const c of campos) {
-    if (c.key) vistas.add(String(c.key));
+    if (c.key) {
+      vistas.add(String(c.key));
+      for (const extra of MUELLES_DE_MAS[String(c.key)] ?? []) vistas.add(extra);
+    }
     if (c.countKey) vistas.add(String(c.countKey));
   }
   return [...vistas];
@@ -193,7 +227,20 @@ export function leerMemoria(escalaId: string): MemoriaDeTiempos {
       const { v, t } = dato as { v?: unknown; t?: unknown };
       if (typeof v !== 'string') continue;
       if (typeof t !== 'number' || !Number.isFinite(t) || t <= 0) continue;
-      limpia[campo] = { v, t };
+      /*
+       * Un «no» guardado por la v4.942 vale lo mismo que vacío.
+       *
+       * Aquella versión escribía «no» en las casillas sin marcar. Si ahora se
+       * leyera tal cual, la próxima pasada vería «no» → «» como un cambio y
+       * dejaría una fila de borrado por cada casilla que nadie ha tocado:
+       * seis más en cada escala que ya pasó por la v4.942, justo el ruido que
+       * se viene a quitar.
+       *
+       * Se puede normalizar sin miedo porque en esta rejilla «no» no es el
+       * valor de nada: las claves son horas, síes/noes y recuentos, y desde
+       * esta versión un sí/no sólo escribe «sí» o nada.
+       */
+      limpia[campo] = { v: v === 'no' ? '' : v, t };
     }
     return limpia;
   } catch {

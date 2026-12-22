@@ -69,8 +69,30 @@ export function marcaDeLaEscala(escalaId: string): number {
   }
 }
 
+/**
+ * La marca NUNCA retrocede.
+ *
+ * Esto no es prudencia, es un fallo medido. El 22/12/2026, en la PC1101, las
+ * mismas cuatro horas se anotaron **tres veces**: dos a 94 ms una de otra y la
+ * tercera **seis minutos después**. Las dos primeras son dos guardados a la
+ * vez. La tercera no: para volver a mandarlas, la marca tenía que haber
+ * BAJADO por debajo de su instante.
+ *
+ * Y podía bajar. Dos guardados simultáneos leen la misma marca y cada uno
+ * escribe al terminar `marcaMasAlta(sus candidatos)`. Si el que termina el
+ * último llevaba menos campos —o más viejos— que el otro, su marca es más
+ * baja y pisaba la buena. A partir de ahí, todo lo que quedaba entre las dos
+ * marcas volvía a mandarse en el siguiente guardado.
+ *
+ * Se arregla donde no hay forma de saltárselo: aquí. Hacia atrás no se mueve
+ * ni aunque se lo pidan.
+ */
 export function guardarMarca(escalaId: string, hasta: number): void {
-  try { localStorage.setItem(CLAVE(escalaId), String(hasta)); } catch { /* almacén lleno */ }
+  try {
+    const ahora = marcaDeLaEscala(escalaId);
+    if (hasta <= ahora) return;
+    localStorage.setItem(CLAVE(escalaId), String(hasta));
+  } catch { /* almacén lleno */ }
 }
 
 /** Cuándo se tocó un campo, en milisegundos, tolerando fechas en texto. */
@@ -177,12 +199,51 @@ export const puedoFirmarlo = (fv: FieldValue, yo: string): boolean =>
   !fv.updatedBy || fv.updatedBy === yo;
 
 /**
+ * Una escala, una anotación cada vez.
+ *
+ * La causa de los duplicados del 22/12/2026 —en las TRES escalas con horas,
+ * no en una— es que dos guardados pueden entrar aquí a la vez. Los dos leen
+ * la misma marca de agua, los dos preguntan al servidor lo mismo y ninguno ve
+ * lo que el otro está a punto de insertar: 94 ms de diferencia en la PC1101,
+ * 71 ms en la W61701. La marca no puede pararlo porque todavía no ha subido.
+ *
+ * No se descartan los de más, se ponen en fila: el segundo espera a que el
+ * primero termine y entonces lee la marca ya movida. Esperar no cuesta nada
+ * —esto va en paralelo al guardado de verdad, nadie lo mira— y descartar sí
+ * costaría: podría llevar un campo que el primero no llevaba.
+ */
+const enCurso = new Map<string, Promise<number>>();
+
+/**
  * Anota en el servidor lo que falte de esta escala.
  *
  * Devuelve cuántas filas se insertaron. No lanza nunca: en esta fase es un
  * testigo en paralelo y no puede estorbar al guardado de verdad.
  */
-export async function registrarAnotaciones(
+export function registrarAnotaciones(
+  escalaId: string,
+  valores: FieldValue[],
+  autorId: string | undefined,
+  autorNombre: string | null,
+  camposDeEquipaje?: Set<string>,
+): Promise<number> {
+  if (!escalaId || !autorId) return Promise.resolve(0);
+  const anterior = enCurso.get(escalaId) ?? Promise.resolve(0);
+  const mío = anterior
+    .catch(() => 0)
+    .then(() => anotarDeUnaEnUna(escalaId, valores, autorId, autorNombre, camposDeEquipaje));
+  // El que se queda es el último; cuando acaba, se borra si nadie llegó detrás.
+  enCurso.set(escalaId, mío);
+  void mío.finally(() => { if (enCurso.get(escalaId) === mío) enCurso.delete(escalaId); });
+  return mío;
+}
+
+/** Para las pruebas: deja la fila de espera vacía. */
+export function olvidarLaFila(): void {
+  enCurso.clear();
+}
+
+async function anotarDeUnaEnUna(
   escalaId: string,
   valores: FieldValue[],
   autorId: string | undefined,
@@ -221,8 +282,29 @@ export async function registrarAnotaciones(
     return 0;
   }
 
+  /*
+   * Ni una fila repetida dentro de la misma tanda.
+   *
+   * La marca de agua y la pregunta al servidor comparan con lo que YA está
+   * anotado, pero no miran la tanda contra sí misma: si `valores` trae dos
+   * veces el mismo campo con el mismo instante, salen dos filas idénticas de
+   * un solo `insert`, y entonces no hay marca que lo pare.
+   *
+   * Pasó en la W61701 del 22/12/2026: la bodega 2 de proa quedó dos veces con
+   * «16BY» y el mismo `anotado_en` al milisegundo. Una sola de las 33 filas,
+   * pero es la misma clase de duplicado que la fase 2 vino a cerrar.
+   *
+   * Campo más instante es la identidad de una anotación —es la llave con la
+   * que se pregunta al servidor—, así que dos con la misma llave son la misma
+   * escritura. Se queda la última.
+   */
+  const unaPorLlave = new Map<string, FieldValue>();
+  for (const fv of pendientes) {
+    unaPorLlave.set(llaveDeAnotacion(fv.fieldDefinitionId, cuandoSeTocó(fv)), fv);
+  }
+
   const dispositivo = nombreDelAparato();
-  const filas: AnotacionNueva[] = pendientes.map((fv) => ({
+  const filas: AnotacionNueva[] = [...unaPorLlave.values()].map((fv) => ({
     escala_id: escalaId,
     bloque: bloqueDelCampo(fv.fieldDefinitionId, camposDeEquipaje),
     campo: fv.fieldDefinitionId,
@@ -236,7 +318,22 @@ export async function registrarAnotaciones(
   try {
     // Ojo: Supabase no lanza el error, lo devuelve. Si no se mira, se daría por
     // anotado algo que la base de datos rechazó y la marca avanzaría encima.
-    const { error } = await supabase.from('anotaciones').insert(filas);
+    /*
+     * `upsert` con `ignoreDuplicates`, NO `insert`.
+     *
+     * Esto es lo que hace que el índice único de la base se pueda crear sin
+     * romper nada. Con un `insert` pelado, una sola fila que ya estuviera
+     * tumbaría la inserción ENTERA —en Postgres o entran todas o ninguna—, la
+     * marca no avanzaría, y las filas nuevas de esa misma tanda no entrarían
+     * nunca: un atasco permanente provocado justo por la protección.
+     *
+     * Así se traduce a `on conflict do nothing`: las que ya están se ignoran,
+     * las nuevas entran, y la tabla sigue sin necesitar permiso de UPDATE
+     * porque no actualiza nada.
+     */
+    const { error } = await supabase
+      .from('anotaciones')
+      .upsert(filas, { onConflict: 'escala_id,campo,anotado_en', ignoreDuplicates: true });
     if (error) return 0;
   } catch {
     return 0;

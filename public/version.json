@@ -1,9 +1,9 @@
 {
-  "version": "4.942",
+  "version": "4.943",
   "changelog": [
-    "Guardar ya no se bloquea porque una foto siga subiendo. Se guarda, se avisa de cuántas quedan, y cada archivo entra solo en la escala en cuanto termina de subir.",
-    "Si una subida se queda colgada, ahora se suelta aunque haya otras moviéndose. Antes dos fotos a la vez se turnaban para reiniciar el plazo y la subida atascada no se soltaba nunca.",
-    "El archivo no se pierde en ningún caso: sigue en el móvil y vuelve con «Recuperar archivos».",
-    "Primer paso de la fase 3: las horas también pueden dejar su fila en el registro, con tu nombre y el momento en que las escribiste. Viene APAGADO y en pantalla no cambia nada; se enciende en Administración → Interruptores de fase."
+    "Se acabaron las anotaciones repetidas. Dos guardados a la vez se ponen en fila en vez de mandar lo mismo los dos, y lo ya anotado no puede volver a mandarse.",
+    "Las horas del 2º y el 3º muelle y el cierre de puertas de bodega ya dejan su fila en el registro. Se quedaban fuera.",
+    "Las casillas de sí/no que nadie toca dejan de llenar el registro: sólo se anota lo que se marca, y desmarcar sigue anotándose.",
+    "Cuando algo falla, el diario dice qué falló. Había fallos que sólo dejaban escrito «objeto» y no servían para nada."
   ]
 }

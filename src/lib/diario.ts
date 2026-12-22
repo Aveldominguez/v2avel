@@ -21,6 +21,7 @@
  */
 
 import { APP_VERSION } from '@/config/version';
+import { decirElFallo } from '@/lib/decirElFallo';
 
 const CLAVE = 'v2avel.diario';
 /** Marca de hasta dónde llegó el último reporte enviado. */
@@ -329,7 +330,7 @@ export function engancharDiario(): () => void {
   };
   const alRechazar = (e: PromiseRejectionEvent) => {
     const r = e.reason;
-    anotar('error', `promesa sin recoger: ${r instanceof Error ? r.message : String(r)}`);
+    anotar('error', `promesa sin recoger: ${decirElFallo(r)}`);
   };
 
   window.addEventListener('error', alFallar);
@@ -338,7 +339,7 @@ export function engancharDiario(): () => void {
   const original = console.error;
   console.error = (...args: unknown[]) => {
     try {
-      anotar('error', args.map((a) => (a instanceof Error ? a.message : typeof a === 'string' ? a : JSON.stringify(a))).join(' '));
+      anotar('error', args.map((a) => (typeof a === 'string' ? a : decirElFallo(a))).join(' '));
     } catch { /* ignore */ }
     original.apply(console, args as []);
   };

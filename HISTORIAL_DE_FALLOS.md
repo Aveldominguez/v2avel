@@ -1372,3 +1372,156 @@ puede quedarse obsoleta sin que nadie la toque, y entonces ya no protege: sólo
 estorba. Y una válvula de seguridad **que nunca ha llegado a abrir no está
 probada**: la del 03/12 pasaba sus pruebas y llevaba 18 días sin servir para
 nada, porque todas las pruebas eran de una sola subida.
+
+## La W61701 (22/12/2026): lo que enseñó la primera escala real con las horas
+
+La primera escala de verdad con el interruptor de la fase 3 encendido. Wizz en
+puerta, 08:21 a 10:57, 33 filas en el registro. El cotejo contra la escala
+salió **limpio**: las 15 claves de hora anotadas coincidían una a una con lo
+que tenía `times`, y la corrección en vivo quedó escrita tal como pasó —09:37
+en Inicio Carga, borrado once segundos después, y la misma hora puesta en
+Inicio Descarga, que era su sitio.
+
+Pero una cosa es que lo anotado sea correcto y otra que esté todo.
+
+### 1. Tres horas que no llegaron al registro
+
+2ª Muelle (10:17), 3ª Muelle (10:24) y Cierre Puertas Bodega (10:32) estaban en
+la escala y no en el registro.
+
+`anotarBloques` pedía la rejilla con `getTimeFieldsForAirline`, que es **el
+selector heredado**: hoy sólo lo usan FedEx y Amazon, y para el resto la
+pantalla se pinta con `getArrivalFields` + `getDepartureFields`. Los dos
+listados llevaban años separados. El PDF ya había pagado exactamente este
+error —le faltaban entre 7 y 11 campos por aerolínea— y de ahí nació
+`getEscalaTimeFields`, con su comentario explicándolo.
+
+O sea que el aviso estaba escrito, en el mismo fichero, cinco líneas más
+abajo de la función que elegí. **No basta con que una trampa esté
+documentada: hay que leer la documentación antes de elegir, no después de
+caerse.**
+
+Los muelles de más son harina de otro costal: 2ª, 3ª y 4ª no están en
+*ningún* selector, porque la pantalla los añade con el botón «+» que cuelga de
+1ª Muelle. El registro se los añade ahora por su cuenta. **El PDF sigue sin
+exportarlos** — queda apuntado.
+
+### 2. Seis filas que no decían nada
+
+Avi de llegada «no», avi de salida «no», acu «no», asu «no», correo «no»,
+cargo «no». Seis filas en la primera pasada de cada escala, para decir que
+seis casillas están como nacen.
+
+Una casilla sin marcar no es un dato. Ahora `false` sale vacío, igual que una
+hora borrada, y desmarcar una que estaba marcada **sí** deja su fila: eso sí
+es un dato, dice «ya no». Lo que no deja fila es lo que nunca estuvo.
+
+### 3. Un duplicado entre 33
+
+`wizz-hold-a32132 = 16BY`, dos veces, el mismo `anotado_en` al milisegundo.
+
+La marca de agua y la pregunta al servidor comparan con lo que **ya está**
+anotado; ninguna de las dos mira la tanda contra sí misma. Si `valores` trae
+dos veces el mismo campo con el mismo instante, salen dos filas de un solo
+`insert` y no hay marca que lo pare. Campo más instante es la identidad de una
+anotación, así que ahora se manda una sola por llave.
+
+Esto tapa el duplicado que nace dentro de un guardado. El que naciera de dos
+guardados a la vez sólo lo cierra del todo un índice único en la base, y eso
+va aparte.
+
+### 4. «Error saving: [object Object]»
+
+09:21:34. La escala W61701 tiene `created_at` a las 09:21:34.579: **el INSERT
+entró y el formulario lo dio por fallido.** Es el escenario del 17/12 que
+duplicaba escalas, y esta vez no duplicó nada —no hay más que una fila
+W61701 del 22/12— porque la escala se crea con el identificador que ya tiene
+el móvil y el reintento choca con la clave primaria. La red de seguridad del
+17/12 hizo su trabajo.
+
+Lo que no se puede saber es **qué** falló, porque el diario escribió «[object
+Object]». `decirElFallo` existe desde el 06/12 para esto exacto, y estaba
+usado en un solo sitio de toda la app; el enganche de `console.error` —que es
+por donde entra casi todo lo que se lee de un fallo— seguía con su propio
+`JSON.stringify` y no tenía ni una prueba. Además `decirElFallo` se fiaba del
+mensaje de cualquier `Error`, y un `Error` también puede traer de mensaje el
+resultado de pegar un objeto a un texto.
+
+**La lección:** un arreglo que no se aplica en todas partes no es un arreglo,
+es una nota. Y la pieza por la que entra la información es justo la última que
+se queda sin pruebas, porque parece fontanería.
+
+## Los duplicados no eran de la tanda: eran de dos guardados a la vez (22/12/2026)
+
+El día entero, cuatro escalas. La primera lectura —una sola escala, un solo
+duplicado— apuntaba a que la tanda se repetía a sí misma, y así se arregló.
+Con las cuatro escalas delante, eso era falso.
+
+| Escala | Filas | De más |
+|---|---|---|
+| W61701 | 33 | 1 |
+| A3700 | 30 | 1 |
+| EW9510 | 5 | 0 |
+| PC1101 | 68 | **10** |
+
+Lo que lo deja probado es el `creado_en` del servidor, que dice cuándo entró
+cada fila. En la PC1101, cuatro horas con el mismo `anotado_en` aparecen tres
+veces:
+
+```
+13:22:50.141  gpuOn · stairsTime · unloadingEnd · firstBag
+13:22:50.235  gpuOn · stairsTime · unloadingEnd · firstBag     ← 94 ms después
+13:29:03.780  gpuOn · stairsTime · unloadingEnd · firstBag     ← 6 MINUTOS después
+```
+
+Tres inserciones distintas de las mismas cuatro filas. Y en la W61701, el par
+está a 71 ms. **Son dos cosas, no una.**
+
+### Lo de los milisegundos: dos guardados a la vez
+
+`registrarAnotaciones` puede entrar dos veces a la vez —autoguardado y
+guardado a mano, o el efecto de los adjuntos— y las dos leen la misma marca
+de agua, preguntan al servidor lo mismo y ninguna ve lo que la otra está a
+punto de insertar. La marca no puede pararlo porque todavía no ha subido.
+
+Ahora se ponen en fila por escala: el segundo espera y lee la marca ya movida.
+No se descarta, se espera, porque el segundo puede llevar un campo que el
+primero no llevaba.
+
+### Lo de los seis minutos: la marca de agua bajaba
+
+Para volver a mandar algo seis minutos después, la marca tenía que haber
+retrocedido por debajo de ese instante. Y retrocedía:
+
+```ts
+guardarMarca(escalaId, marcaMasAlta(candidatos, marca));   // escribía siempre
+```
+
+Dos guardados simultáneos leen la misma marca y cada uno escribe al terminar
+la más alta **de sus propios candidatos**. Si el que termina el último llevaba
+menos campos, o más viejos, su marca es más baja y **pisaba la buena**. A
+partir de ahí, todo lo que quedaba entre las dos marcas volvía a mandarse.
+
+Ahora la marca no retrocede, y se impide donde no hay forma de saltárselo:
+dentro de `guardarMarca`.
+
+### Y por qué el índice único no se podía crear todavía
+
+Era lo primero que iba a hacerse en la base, y habría atascado el registro.
+
+Un `insert` de Postgres es todo o nada: **una sola fila que ya estuviera
+tumbaría la tanda entera**, la marca no avanzaría, y las filas nuevas de esa
+misma tanda no entrarían nunca. La protección contra duplicados habría
+provocado un atasco permanente, y encima sólo en las escalas que ya tuvieran
+uno.
+
+Por eso ahora se manda con `upsert` + `ignoreDuplicates` (`on conflict do
+nothing`): las que ya están se ignoran, las nuevas entran, y la tabla sigue
+sin necesitar permiso de UPDATE. **El orden importa: primero la app, después
+el índice.**
+
+**La lección:** un duplicado y veintidós duplicados no son el mismo fallo. Con
+una escala, la explicación más simple encajaba y era la equivocada; lo que la
+descartó fue mirar el `creado_en`, o sea **cuándo lo recibió el servidor**, no
+cuándo dice el móvil que se escribió. Al diagnosticar concurrencia, la hora
+del que la sufre vale menos que la del que la ve llegar.

@@ -7,7 +7,7 @@ import { getFieldsByAirline } from '@/data/fieldDefinitions';
 import { useNavigate, useParams } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { useAppUpdate } from '@/hooks/useAppUpdate';
-import { TurnaroundTimes, AirlineCode, FieldValue, TimeValidationError, AIRLINES, getAirlinePrefix, getTimeFieldsForAirline } from '@/types/turnaround';
+import { TurnaroundTimes, AirlineCode, FieldValue, TimeValidationError, AIRLINES, getAirlinePrefix, getEscalaTimeFields } from '@/types/turnaround';
 import { interruptorEncendido } from '@/lib/interruptores';
 import { cambiosDeTiempos, leerMemoria, guardarMemoria } from '@/lib/tiemposDelRegistro';
 import { getModelsForAirline } from '@/data/aircraftModels';
@@ -147,10 +147,23 @@ const TurnaroundForm: React.FC = () => {
      * ese momento todo lo que ya estuviera escrito. Es lo mismo que hicieron
      * las bodegas en la fase 1 y no hay forma mejor: el cuándo de verdad de
      * esas horas no lo sabe nadie, no está guardado en ninguna parte.
+     *
+     * LA REJILLA SE PIDE CON `getEscalaTimeFields`, NO CON EL SELECTOR VIEJO.
+     *
+     * Aquí iba `getTimeFieldsForAirline`, que es el heredado y hoy sólo lo
+     * usan FedEx y Amazon: para el resto la escala se pinta con
+     * `getArrivalFields` + `getDepartureFields`, y los dos listados llevaban
+     * años separados. El PDF ya pagó este error —le faltaban entre 7 y 11
+     * campos por aerolínea— y `getEscalaTimeFields` nació justo para eso.
+     *
+     * Con el selector viejo, la W61701 del 22/12/2026 dejó tres horas fuera
+     * del registro: 2ª Muelle (10:17), 3ª Muelle (10:24) y Cierre Puertas
+     * Bodega (10:32). Estaban en la escala y en el PDF, pero no en el
+     * registro, y son justo las que la fase 5 iba a leer.
      */
     let todos = valores;
     if (horasAhora && yo && interruptorEncendido('tiempos-al-registro')) {
-      const rejilla = getTimeFieldsForAirline(
+      const rejilla = getEscalaTimeFields(
         aerolinea,
         !!horasAhora.isRemote,
         !!horasAhora.soloLlegada,
@@ -411,6 +424,8 @@ const TurnaroundForm: React.FC = () => {
    * un guardado vaciara todo lo demás, que es lo que pasó con la PC1099.
    */
   const fotoEnServidor = useRef<FotoEscala | null>(null);
+  /** Si lo que se pintó al abrir salió del borrador del móvil o del servidor. */
+  const vinoDeBorrador = useRef(false);
   /**
    * El guardado automático se ha parado porque iba a borrar datos. No es lo
    * mismo que `sinConfirmar` —aquí el servidor sí contestó— y el aviso tiene
@@ -464,10 +479,39 @@ const TurnaroundForm: React.FC = () => {
             try { clearDraft(id); } catch { /* da igual */ }
           }
 
+          /*
+           * QUIÉN GANÓ AL ABRIR, ESCRITO EN EL DIARIO.
+           *
+           * El 22/12/2026 saltó dos veces «el guardado automático borraría
+           * observaciones», en la W61701 y en la A3700, las dos justo después
+           * de un guardado abortado. La protección hizo su trabajo —no se
+           * perdió nada— pero el autoguardado se quedó apagado el resto de la
+           * escala, y del diario NO se puede saber por qué la pantalla estaba
+           * sin observaciones: si las borró el agente o si lo que se pintó fue
+           * un borrador viejo que no las tenía.
+           *
+           * Son dos cosas muy distintas y llevan a arreglos opuestos, así que
+           * aquí se apunta la decisión con sus números en vez de adivinarla
+           * después. Si gana el borrador y además le falta algo que el
+           * servidor sí tiene, eso es lo que hay que mirar.
+           */
+          if (draft && existing) {
+            const faltan = tiposQueSeVacian(
+              { times: existing.times, fieldValues: existing.fieldValues as FotoEscala['fieldValues'], observations: existing.observations ?? '' },
+              { times: draft.times, fieldValues: draft.fieldValues as FotoEscala['fieldValues'], observations: draft.observations ?? '' },
+            );
+            const desfase = Math.round((draft.savedAt - existing.updatedAt.getTime()) / 1000);
+            anotar('guardado',
+              `al abrir manda ${delBorrador ? 'el borrador del móvil' : 'la copia del servidor'}` +
+                ` (borrador ${desfase >= 0 ? `${desfase} s más nuevo` : `${-desfase} s más viejo`})` +
+                (faltan.length ? `; al borrador le falta: ${faltan.join(', ')}` : '; no le falta nada'));
+          }
+
           // Use draft if it's newer than server data, or if server is unavailable
           if (delBorrador) {
             // Un borrador son cambios de ESTE móvil que no se confirmaron: se
             // enseñan, pero no se suben solos.
+            vinoDeBorrador.current = true;
             setSinConfirmar(true);
             applyDraft(draft);
           } else if (existing) {
@@ -848,7 +892,10 @@ const TurnaroundForm: React.FC = () => {
     const veredicto = revisarGuardado(horasEnServidor.current, finalTimes);
     if (veredicto.peligroso || vaciados.length > 0) {
       console.error('Guardado automático detenido: borraría',
-        [...veredicto.perdidos, ...vaciados].join(', '));
+        [...veredicto.perdidos, ...vaciados].join(', '),
+        // De dónde salió lo que hay en pantalla. Con esto y la línea de «al
+        // abrir manda», el diario cuenta la historia entera sin preguntar.
+        `(la pantalla se abrió con ${vinoDeBorrador.current ? 'el borrador del móvil' : 'la copia del servidor'})`);
       setBorradoDetenido(true);
       toast({
         title: 'Guardado automático detenido',
