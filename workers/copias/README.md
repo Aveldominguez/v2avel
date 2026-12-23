@@ -52,14 +52,25 @@ equivocada: páralo.
 
 **5. Probar una copia a mano, sin esperar a mañana:**
 
-    npx wrangler tail --config ./wrangler.toml
+    npx wrangler dev --remote --test-scheduled --config ./wrangler.toml
 
-y en otra terminal:
+y en otra terminal, con el puerto que diga («Ready on http://localhost:8788»):
 
-    curl -X POST "https://copias-v2avel.<tu-subdominio>.workers.dev/__scheduled?cron=0+1+*+*+*"
+    curl --max-time 580 "http://localhost:8788/__scheduled?cron=0+1+*+*+*"
 
-En `wrangler tail` tiene que salir una línea como
-`[copias] diaria 2026-12-23: 2318 filas, 47.2 MB, 29 tablas`.
+`/__scheduled` **sólo existe bajo `wrangler dev --test-scheduled`**. Contra el
+Worker desplegado no hay forma de disparar el reloj a mano: ahí se espera a la
+hora o se mira `/estado`.
+
+El resultado NO sale en el `curl`, que contesta «Ran scheduled event» tanto si
+la copia ha ido bien como si ha reventado. Sale en la terminal del servidor, y
+tiene que ser una línea como
+`[copias] diaria 2026-12-23: 29067 filas, 44.4 MB, 28 tablas`.
+
+Si sale `FALLÓ la copia`, el mensaje dice exactamente qué ha pasado. Y si no
+sale ninguna de las dos, mira que no tengas **dos servidores abiertos** en
+puertos distintos y hayas disparado contra el que no es: pasa, y despista un
+buen rato.
 
 **6. Blindar las mensuales contra borrados.** Esto es lo que hace que un fallo
 de hoy no se coma la copia buena del mes pasado:

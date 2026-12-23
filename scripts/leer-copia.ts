@@ -17,6 +17,7 @@
 import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { claveDesdeBase64, descifrar } from '../workers/copias/src/cifrado.ts';
+import { pedirClave } from './pedir-clave.ts';
 
 const AYUDA = `
 Lector de copias de v2avel. No toca la base de datos: sólo lee ficheros.
@@ -24,8 +25,9 @@ Lector de copias de v2avel. No toca la base de datos: sólo lee ficheros.
   node scripts/leer-copia.ts --carpeta <copia> [opciones]
 
   --carpeta <ruta>     La copia descargada del cubo (la que tiene COMPLETA).
-  --clave <base64>     La clave de cifrado. Mejor por variable de entorno:
-                       COPIAS_CLAVE=... node scripts/leer-copia.ts ...
+  --clave <base64>     NO la pases así: se queda en el historial del shell y
+                       la ve cualquiera que haga «ps». Si no la pasas, se
+                       pregunta por teclado sin enseñarla, que es lo suyo.
   --manifiesto         Enseña qué lleva la copia y qué no.
   --tabla <nombre>     Abre una tabla y la deja en claro.
   --salida <carpeta>   Dónde dejar lo descifrado. Por defecto, ./copia-abierta
@@ -108,12 +110,7 @@ async function main() {
   if (o.ayuda || !o.carpeta) { console.log(AYUDA); process.exit(o.ayuda ? 0 : 1); }
 
   const carpeta = String(o.carpeta);
-  const claveB64 = String(o.clave ?? process.env.COPIAS_CLAVE ?? '');
-  if (!claveB64) {
-    console.error('Falta la clave. Pásala en COPIAS_CLAVE o con --clave.');
-    process.exit(1);
-  }
-  const clave = await claveDesdeBase64(claveB64);
+  const clave = await claveDesdeBase64(await pedirClave(o));
   const forzada = o['ruta-original'] ? String(o['ruta-original']) : undefined;
 
   /** Descifra y, si falla por la ruta, dice qué hacer en vez de dejarte a oscuras. */
