@@ -1,0 +1,44 @@
+name = "copias-v2avel"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+# El cubo se conecta por dentro de Cloudflare: no hacen falta credenciales de
+# R2 en ninguna parte. La jurisdicción tiene que coincidir con la que se elija
+# al crearlo o el enlace no encuentra el cubo.
+#
+# European Union, igual que el de fotos, y aquí importa más: una copia lleva
+# los datos de toda la plantilla.
+[[r2_buckets]]
+binding = "COPIAS"
+bucket_name = "v2avel-copias"
+jurisdiction = "eu"
+
+# Las horas son UTC. En invierno Madrid va +1 y en verano +2, así que la
+# diaria cae entre las 02:00 y las 03:00 de la madrugada: la base de datos
+# está parada y no estorba a nadie en rampa.
+#
+# El día 1 que además caiga en domingo dispara la mensual y la semanal. No
+# pasa nada: cada una va a su carpeta.
+[triggers]
+crons = [
+  "0 1 * * *",   # diaria
+  "0 2 * * 0",   # semanal, los domingos
+  "0 3 1 * *",   # mensual, el día 1
+]
+
+[vars]
+SUPABASE_URL = "https://imkvoywmakzwcjvrlrfx.supabase.co"
+
+# NINGUNA clave va aquí. Este fichero está en git.
+#
+#   npx wrangler secret put SUPABASE_SERVICE_ROLE --config ./wrangler.toml
+#   npx wrangler secret put COPIAS_CLAVE          --config ./wrangler.toml
+#   npx wrangler secret put ESTADO_SECRETO        --config ./wrangler.toml
+#
+# SUPABASE_SERVICE_ROLE se salta todas las políticas de fila. Es la única
+# forma de leer las tablas enteras, y por eso vive sólo aquí y NUNCA en la
+# app, que corre en el móvil de cada agente.
+#
+# COPIAS_CLAVE cifra las copias. Guárdala también fuera de Cloudflare, en tu
+# gestor de contraseñas: si se pierde, las copias no se pueden abrir. Y no la
+# guardes en el cubo, que es dejar la llave puesta en la puerta.

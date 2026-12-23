@@ -1,0 +1,190 @@
+/**
+ * Qué se copia, cuándo y cómo se nombra.
+ *
+ * Todo lo de este fichero es decidible sin red, para poder probarlo. La parte
+ * que habla con Supabase y con R2 está en `index.ts`.
+ */
+
+export type Cadencia = 'diaria' | 'semanal' | 'mensual';
+
+export interface Tabla {
+  nombre: string;
+  /**
+   * Por dónde se ordena para paginar. Sin un orden estable, dos páginas
+   * seguidas pueden traer la misma fila y perderse otra.
+   *
+   * Casi todas son `id`, pero NO todas, y eso se comprobó contra la base de
+   * datos en vez de darlo por hecho: `catalog_airlines` se identifica por
+   * `code`, `equipment_state` por `unit_id` y `equipment_review_checks` por
+   * dos columnas. Paginar por `id` en esas tres habría fallado en la primera
+   * página, con la copia dándose por buena en las otras veintiséis.
+   *
+   * Varias columnas se separan por coma, como las espera `order=` de
+   * PostgREST.
+   */
+  clave: string;
+  /** En qué copias entra. */
+  en: readonly Cadencia[];
+  /** Cuántas filas por página. Las de JSONB gordo van de pocas en pocas. */
+  porPagina: number;
+}
+
+const TODAS: readonly Cadencia[] = ['diaria', 'semanal', 'mensual'];
+const SOLO_MENSUAL: readonly Cadencia[] = ['mensual'];
+
+/**
+ * Las tablas, con su tamaño medido en producción el 23/12/2026.
+ *
+ * El orden importa poco salvo por una cosa: las gordas van primero, para que
+ * si el Worker se queda sin tiempo lo que falte sea lo pequeño y no al revés.
+ */
+export const TABLAS: readonly Tabla[] = [
+  /*
+   * 45 MB y JSONB enorme en cada fila (`times` y `field_values` rondan los
+   * 60 campos). De 200 en 200: a 500 se junta medio volcado en memoria y el
+   * Worker tiene 128 MB contados.
+   */
+  { nombre: 'turnarounds', clave: 'id', en: TODAS, porPagina: 200 },
+
+  /*
+   * 150 MB, el 70% de toda la base de datos, y SÓLO en la copia mensual.
+   *
+   * Es la caché de ARION: la sincronización la rellena entera cada día con
+   * los ~9.660 vuelos de su ventana, así que no es un histórico, es una foto
+   * de lo que ARION sirve hoy. Copiarla a diario serían 4,5 GB al mes de R2
+   * por datos que se regeneran solos, y con eso la copia de lo que SÍ es
+   * irrepetible —las escalas— saldría más cara y más lenta sin ganar nada.
+   *
+   * Va en la mensual y no en ninguna porque, aun siendo reproducible desde
+   * ARION, si un día ARION deja de servir esa ventana no habría forma de
+   * saber qué vuelos había. Doce fotos al año es un precio razonable por eso.
+   */
+  { nombre: 'scheduled_flights', clave: 'id', en: SOLO_MENSUAL, porPagina: 500 },
+
+  { nombre: 'flight_cpm_data', clave: 'id', en: TODAS, porPagina: 1000 },
+  { nombre: 'ac_load_sheet_data', clave: 'id', en: TODAS, porPagina: 1000 },
+  { nombre: 'ac_bulk_data', clave: 'id', en: TODAS, porPagina: 1000 },
+
+  // El trabajo de los agentes. Pequeñas y nada reproducibles: van siempre.
+  { nombre: 'anotaciones', clave: 'id', en: TODAS, porPagina: 1000 },
+  { nombre: 'informes', clave: 'id', en: TODAS, porPagina: 500 },
+  { nombre: 'escala_personal', clave: 'id', en: TODAS, porPagina: 1000 },
+  { nombre: 'escala_meteo', clave: 'id', en: TODAS, porPagina: 1000 },
+  { nombre: 'issue_reports', clave: 'id', en: TODAS, porPagina: 500 },
+  { nombre: 'turnaround_history', clave: 'id', en: TODAS, porPagina: 200 },
+
+  // Equipos.
+  { nombre: 'equipment_state', clave: 'unit_id', en: TODAS, porPagina: 1000 },
+  { nombre: 'equipment_activity_log', clave: 'id', en: TODAS, porPagina: 1000 },
+  { nombre: 'equipment_review_sessions', clave: 'id', en: TODAS, porPagina: 1000 },
+  { nombre: 'equipment_review_checks', clave: 'session_id,unit_id', en: TODAS, porPagina: 1000 },
+
+  // Quién es quién. Sin esto, al restaurar no se sabe de quién es cada escala.
+  { nombre: 'profiles', clave: 'id', en: TODAS, porPagina: 1000 },
+  { nombre: 'user_roles', clave: 'id', en: TODAS, porPagina: 1000 },
+  { nombre: 'user_module_access', clave: 'id', en: TODAS, porPagina: 1000 },
+  { nombre: 'admin_managed_users', clave: 'id', en: TODAS, porPagina: 1000 },
+
+  // Catálogos: pequeños, pero rehacerlos a mano es un día de trabajo.
+  { nombre: 'catalog_airlines', clave: 'code', en: TODAS, porPagina: 1000 },
+  { nombre: 'catalog_aircraft_models', clave: 'id', en: TODAS, porPagina: 1000 },
+  { nombre: 'catalog_compartments', clave: 'id', en: TODAS, porPagina: 1000 },
+  { nombre: 'catalog_holds', clave: 'id', en: TODAS, porPagina: 1000 },
+  { nombre: 'catalog_load_codes', clave: 'id', en: TODAS, porPagina: 1000 },
+  { nombre: 'catalog_equipment_units', clave: 'id', en: TODAS, porPagina: 1000 },
+  { nombre: 'catalog_equipment_categories', clave: 'id', en: TODAS, porPagina: 1000 },
+  { nombre: 'catalog_time_field_overrides', clave: 'id', en: TODAS, porPagina: 1000 },
+  { nombre: 'pending_airlines', clave: 'id', en: TODAS, porPagina: 1000 },
+  { nombre: 'arion_config', clave: 'id', en: TODAS, porPagina: 1000 },
+];
+
+/**
+ * Lo que NO se copia, y por qué. Esto no es un olvido, es una decisión.
+ */
+export const FUERA: readonly { tabla: string; porque: string }[] = [
+  {
+    tabla: 'arion_credentials',
+    porque:
+      'Son credenciales. Meterlas en un fichero que vive años fuera de aquí es ' +
+      'crear un problema, no resolverlo: una copia filtrada de hace dos años daría ' +
+      'acceso a ARION. Al restaurar se vuelven a escribir a mano, que es un minuto.',
+  },
+  {
+    tabla: 'standalone_reports',
+    porque:
+      'Vacía y a punto de borrarse: los informes están en `informes`.',
+  },
+];
+
+/** Las tablas que entran en una copia de esta cadencia. */
+export const tablasDe = (cadencia: Cadencia): Tabla[] =>
+  TABLAS.filter((t) => t.en.includes(cadencia));
+
+/**
+ * Dónde va cada cosa dentro del cubo.
+ *
+ * La fecha va delante y en ISO para que ordene sola, y la cadencia después
+ * porque es lo que se mira para podar: las diarias caducan y las mensuales
+ * se quedan bloqueadas para siempre.
+ */
+export const carpetaDe = (fechaIso: string, cadencia: Cadencia): string =>
+  `copias/${cadencia}/${fechaIso}`;
+
+export const rutaDePagina = (
+  fechaIso: string, cadencia: Cadencia, tabla: string, pagina: number,
+): string =>
+  `${carpetaDe(fechaIso, cadencia)}/${tabla}/${String(pagina).padStart(4, '0')}.ndjson.enc`;
+
+export const rutaDelManifiesto = (fechaIso: string, cadencia: Cadencia): string =>
+  `${carpetaDe(fechaIso, cadencia)}/manifiesto.json.enc`;
+
+/**
+ * La marca de que la copia está entera. Se escribe la ÚLTIMA.
+ *
+ * Es lo que distingue una copia buena de una que se quedó a medias porque al
+ * Worker se le acabó el tiempo. Sin esto, una copia parcial tiene exactamente
+ * el mismo aspecto que una completa, y eso se descubre el día que la
+ * necesitas, que es el peor día posible para descubrirlo.
+ */
+export const rutaDeCompleta = (fechaIso: string, cadencia: Cadencia): string =>
+  `${carpetaDe(fechaIso, cadencia)}/COMPLETA`;
+
+/** Una fila por línea, que es lo que se lee sin cargarlo todo de golpe. */
+export const aNdjson = (filas: readonly unknown[]): string =>
+  filas.map((f) => JSON.stringify(f)).join('\n') + (filas.length ? '\n' : '');
+
+export interface ResumenDeTabla {
+  tabla: string;
+  filas: number;
+  paginas: number;
+  bytes: number;
+}
+
+export interface Manifiesto {
+  version: 1;
+  fecha: string;
+  cadencia: Cadencia;
+  /** Cuándo empezó y cuándo acabó, para ver si se está acercando al límite. */
+  empezada: string;
+  terminada: string;
+  tablas: ResumenDeTabla[];
+  fuera: readonly { tabla: string; porque: string }[];
+  /**
+   * Lo que esta copia NO lleva aunque parezca que sí. Se escribe dentro del
+   * propio manifiesto para que quien la abra dentro de tres años lo lea ahí
+   * y no dependa de acordarse.
+   */
+  avisos: string[];
+}
+
+export const AVISOS: string[] = [
+  'Las cuentas de acceso viven en el esquema `auth` de Supabase y NO salen aquí: ' +
+  'esta copia se saca por la API de datos, que sólo ve `public`. Al restaurar, ' +
+  '`profiles` y `user_roles` apuntarán a cuentas que hay que volver a crear. ' +
+  'Para las cuentas hace falta la exportación propia de Supabase.',
+
+  'Las fotos no están aquí: viven en el cubo de R2 `v2avel-fotos` y en Storage. ' +
+  'Esta copia guarda las rutas, no las imágenes.',
+
+  'Las credenciales de ARION están fuera a propósito (ver `fuera`).',
+];

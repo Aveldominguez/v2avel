@@ -1,0 +1,149 @@
+import { describe, it, expect } from 'vitest';
+import {
+  FUERA, TABLAS, aNdjson, carpetaDe, rutaDeCompleta, rutaDePagina, rutaDelManifiesto, tablasDe,
+} from './volcado.ts';
+
+describe('el catálogo de tablas', () => {
+  it('no repite ninguna', () => {
+    const nombres = TABLAS.map((t) => t.nombre);
+    expect(new Set(nombres).size).toBe(nombres.length);
+  });
+
+  it('lo que está fuera no está también dentro', () => {
+    const dentro = new Set(TABLAS.map((t) => t.nombre));
+    for (const f of FUERA) expect(dentro.has(f.tabla)).toBe(false);
+  });
+
+  it('todo lo que se deja fuera dice por qué', () => {
+    // Una tabla fuera sin motivo escrito es indistinguible de un olvido.
+    for (const f of FUERA) expect(f.porque.trim().length).toBeGreaterThan(40);
+  });
+
+  it('todas tienen por dónde paginar', () => {
+    for (const t of TABLAS) expect(t.clave.trim()).not.toBe('');
+  });
+
+  it('las tres que no se llaman «id» están puestas como son', () => {
+    /*
+     * Comprobado contra la base de datos, no supuesto. Si alguien las cambia
+     * a `id` «por coherencia», la copia de esas tablas falla y las otras
+     * veintiséis salen bien, así que el fallo pasa desapercibido.
+     */
+    const clave = (n: string) => TABLAS.find((t) => t.nombre === n)?.clave;
+    expect(clave('catalog_airlines')).toBe('code');
+    expect(clave('equipment_state')).toBe('unit_id');
+    expect(clave('equipment_review_checks')).toBe('session_id,unit_id');
+  });
+
+  it('las páginas tienen un tamaño razonable', () => {
+    for (const t of TABLAS) {
+      expect(t.porPagina).toBeGreaterThan(0);
+      expect(t.porPagina).toBeLessThanOrEqual(1000);
+    }
+  });
+
+  it('la tabla del JSONB gordo va de pocas en pocas', () => {
+    // 128 MB tiene el Worker. `turnarounds` lleva ~60 campos por fila.
+    expect(TABLAS.find((t) => t.nombre === 'turnarounds')?.porPagina).toBeLessThanOrEqual(200);
+  });
+});
+
+describe('qué entra en cada copia', () => {
+  it('la caché de ARION sólo va en la mensual', () => {
+    /*
+     * Son 150 MB de los 215 de toda la base de datos, y se regeneran solos
+     * cada día desde ARION. A diario serían 4,5 GB al mes por datos
+     * reproducibles.
+     */
+    expect(tablasDe('diaria').map((t) => t.nombre)).not.toContain('scheduled_flights');
+    expect(tablasDe('semanal').map((t) => t.nombre)).not.toContain('scheduled_flights');
+    expect(tablasDe('mensual').map((t) => t.nombre)).toContain('scheduled_flights');
+  });
+
+  it('el trabajo de los agentes va en las tres', () => {
+    for (const cadencia of ['diaria', 'semanal', 'mensual'] as const) {
+      const nombres = tablasDe(cadencia).map((t) => t.nombre);
+      for (const imprescindible of ['turnarounds', 'anotaciones', 'informes', 'profiles']) {
+        expect(nombres).toContain(imprescindible);
+      }
+    }
+  });
+
+  it('las credenciales de ARION no van en ninguna', () => {
+    for (const cadencia of ['diaria', 'semanal', 'mensual'] as const) {
+      expect(tablasDe(cadencia).map((t) => t.nombre)).not.toContain('arion_credentials');
+    }
+  });
+
+  it('la mensual lleva todo lo de la diaria y algo más', () => {
+    const diaria = new Set(tablasDe('diaria').map((t) => t.nombre));
+    const mensual = tablasDe('mensual').map((t) => t.nombre);
+    for (const n of diaria) expect(mensual).toContain(n);
+    expect(mensual.length).toBeGreaterThan(diaria.size);
+  });
+});
+
+describe('dónde se guarda cada cosa', () => {
+  it('la fecha va en ISO, para que ordene sola', () => {
+    expect(carpetaDe('2026-12-23', 'diaria')).toBe('copias/diaria/2026-12-23');
+  });
+
+  it('la cadencia va antes de la fecha, que es por donde se poda', () => {
+    // Las diarias caducan; las mensuales se quedan bloqueadas. Si la fecha
+    // fuera primero, no habría forma de poner una regla por cadencia.
+    expect(carpetaDe('2026-12-23', 'mensual').startsWith('copias/mensual/')).toBe(true);
+  });
+
+  it('las páginas van numeradas con ceros delante', () => {
+    // Sin los ceros, la página 10 se ordena antes que la 2.
+    expect(rutaDePagina('2026-12-23', 'diaria', 'turnarounds', 0))
+      .toBe('copias/diaria/2026-12-23/turnarounds/0000.ndjson.enc');
+    expect(rutaDePagina('2026-12-23', 'diaria', 'turnarounds', 12))
+      .toBe('copias/diaria/2026-12-23/turnarounds/0012.ndjson.enc');
+  });
+
+  it('se ordenan bien de la 2 a la 10', () => {
+    const rutas = [2, 10, 1].map((p) => rutaDePagina('2026-12-23', 'diaria', 't', p));
+    expect([...rutas].sort()).toEqual([rutas[2], rutas[0], rutas[1]]);
+  });
+
+  it('el manifiesto y la marca van en la carpeta de la copia', () => {
+    const carpeta = carpetaDe('2026-12-23', 'semanal');
+    expect(rutaDelManifiesto('2026-12-23', 'semanal')).toBe(`${carpeta}/manifiesto.json.enc`);
+    expect(rutaDeCompleta('2026-12-23', 'semanal')).toBe(`${carpeta}/COMPLETA`);
+  });
+
+  it('el manifiesto también va cifrado', () => {
+    // Si fuera en claro, diría de qué tablas hay datos y cuántas filas.
+    expect(rutaDelManifiesto('2026-12-23', 'diaria').endsWith('.enc')).toBe(true);
+  });
+});
+
+describe('el formato de las filas', () => {
+  it('una fila por línea', () => {
+    expect(aNdjson([{ a: 1 }, { a: 2 }])).toBe('{"a":1}\n{"a":2}\n');
+  });
+
+  it('acaba en salto de línea, para poder pegar páginas seguidas', () => {
+    expect(aNdjson([{ a: 1 }]).endsWith('\n')).toBe(true);
+  });
+
+  it('sin filas no deja un salto suelto', () => {
+    expect(aNdjson([])).toBe('');
+  });
+
+  it('un salto de línea dentro de un campo no parte la fila en dos', () => {
+    /*
+     * Hay informes con varios párrafos. En NDJSON el salto de dentro tiene que
+     * ir escapado o la línea siguiente se lee como otra fila y revienta.
+     */
+    const salida = aNdjson([{ descripcion: 'primera\nsegunda' }]);
+    expect(salida.split('\n').filter(Boolean)).toHaveLength(1);
+    expect(JSON.parse(salida.trim()).descripcion).toBe('primera\nsegunda');
+  });
+
+  it('los acentos sobreviven', () => {
+    const salida = aNdjson([{ autor: 'Óscar Dávila' }]);
+    expect(JSON.parse(salida.trim()).autor).toBe('Óscar Dávila');
+  });
+});
