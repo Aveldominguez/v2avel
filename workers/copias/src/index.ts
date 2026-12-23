@@ -39,10 +39,26 @@ interface Entorno {
   ESTADO_SECRETO?: string;
 }
 
-/** Qué cadencia toca según el reloj que haya disparado. */
+/**
+ * Qué cadencia toca según el reloj que haya disparado.
+ *
+ * Se leen los CAMPOS del cron, no se compara la cadena entera. La primera
+ * versión hacía lo segundo y buscaba literalmente «0 2 * * 0». Cloudflare
+ * rechazó ese reloj —en Workers el día de la semana va de 1 a 7 con 1 =
+ * domingo, y el 0 no existe—, y al cambiarlo por «SUN» la comparación habría
+ * dejado de encajar: la copia del domingo se habría archivado como diaria y
+ * la semanal no habría existido jamás. Sin fallar, sin avisar, y con el aviso
+ * de estado diciendo que todo va bien.
+ *
+ * Así da igual cómo se escriba el domingo (SUN, sun, 1) o a qué hora se
+ * mueva: lo que define la cadencia es QUÉ campo está acotado.
+ */
 export function cadenciaDe(cron: string): Cadencia {
-  if (cron.startsWith('0 3 1 ')) return 'mensual';
-  if (cron.startsWith('0 2 * * 0')) return 'semanal';
+  const campos = cron.trim().split(/\s+/);
+  const diaDelMes = campos[2] ?? '*';
+  const diaDeLaSemana = campos[4] ?? '*';
+  if (diaDelMes !== '*') return 'mensual';
+  if (diaDeLaSemana !== '*') return 'semanal';
   return 'diaria';
 }
 

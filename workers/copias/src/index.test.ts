@@ -56,14 +56,38 @@ describe('qué cadencia dispara cada reloj', () => {
     expect(cadenciaDe('0 3 1 * *')).toBe('mensual');
   });
   it('el del domingo a las 2 es la semanal', () => {
-    expect(cadenciaDe('0 2 * * 0')).toBe('semanal');
+    expect(cadenciaDe('0 2 * * SUN')).toBe('semanal');
+  });
+
+  it('da igual cómo se escriba el domingo', () => {
+    /*
+     * Cloudflare rechaza el «0» (allí el día de la semana va de 1 a 7, con
+     * 1 = domingo). Si esto comparase la cadena, cambiar «0» por «SUN» habría
+     * archivado la copia del domingo como diaria, sin fallar y sin avisar.
+     */
+    for (const domingo of ['SUN', 'sun', '1', '7']) {
+      expect(cadenciaDe(`0 2 * * ${domingo}`)).toBe('semanal');
+    }
+  });
+
+  it('da igual la hora a la que se muevan', () => {
+    expect(cadenciaDe('30 5 * * SUN')).toBe('semanal');
+    expect(cadenciaDe('15 4 1 * *')).toBe('mensual');
+    expect(cadenciaDe('45 23 * * *')).toBe('diaria');
   });
   it('el de todos los días es la diaria', () => {
     expect(cadenciaDe('0 1 * * *')).toBe('diaria');
   });
-  it('un reloj que no se reconoce hace una diaria, no se queda sin hacer nada', () => {
+  it('lo que acota el día del mes manda sobre lo demás', () => {
+    // El día 1 que caiga en domingo dispara los dos relojes; cada uno a su
+    // carpeta, y el del día 1 es el mensual.
+    expect(cadenciaDe('0 3 1 * SUN')).toBe('mensual');
+  });
+
+  it('un cron raro o vacío hace una diaria, no se queda sin hacer nada', () => {
     // Más vale una copia de más que ninguna por no saber clasificarla.
-    expect(cadenciaDe('37 4 * * 3')).toBe('diaria');
+    expect(cadenciaDe('')).toBe('diaria');
+    expect(cadenciaDe('0 4')).toBe('diaria');
   });
 });
 

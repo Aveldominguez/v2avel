@@ -20,10 +20,14 @@ jurisdiction = "eu"
 # El día 1 que además caiga en domingo dispara la mensual y la semanal. No
 # pasa nada: cada una va a su carpeta.
 [triggers]
+# El día de la semana se escribe con las tres letras y NO con un número: en
+# Workers va de 1 a 7 con 1 = domingo, así que el «0» de toda la vida es
+# inválido y Cloudflare rechaza el reloj entero. Lo recomienda su propia
+# documentación justo por esto.
 crons = [
-  "0 1 * * *",   # diaria
-  "0 2 * * 0",   # semanal, los domingos
-  "0 3 1 * *",   # mensual, el día 1
+  "0 1 * * *",     # diaria
+  "0 2 * * SUN",   # semanal, los domingos
+  "0 3 1 * *",     # mensual, el día 1
 ]
 
 [vars]
