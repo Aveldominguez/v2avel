@@ -34,6 +34,7 @@
  * otro sólo apareció cuando hubo dos aparatos. Aquí ya se sabe de antemano.
  */
 import type { FieldValue, TurnaroundTimes, TimeFieldConfig } from '@/types/turnaround';
+import { clavesQueCuelgan } from '@/lib/camposQueCuelgan';
 
 /** Todas las horas se anotan con este prefijo, y nada más lo usa. */
 export const PREFIJO = 'tiempos.';
@@ -95,23 +96,14 @@ export const textoDeTiempo = (valor: unknown): string => {
  * que viven en otra clave.
  */
 /**
- * Los muelles de más, que no están en ninguna rejilla.
+ * Los campos del botón «+» —muelles, jardineras, ristras y reediciones de la
+ * LIR— los pone `camposQueCuelgan`, que es de donde los sacan también el PDF
+ * y la hoja de Control de Rampa.
  *
- * 2ª, 3ª y 4ª Muelle no los lista ningún selector: la pantalla los añade
- * sobre la marcha con el botón «+» que cuelga de 1ª Muelle. Como nadie los
- * declara, el registro tampoco los veía: la W61701 del 22/12/2026 tiene 2ª
- * Muelle a las 10:17 y 3ª a las 10:24, y ninguna de las dos dejó fila.
- *
- * Van colgados de `dock1`, igual que en la pantalla: donde se pide el primer
- * muelle se piden todos. Si no se ha usado ninguno no pasa nada, porque una
- * hora sin valor y sin pasado no se anota.
- *
- * OJO: el PDF arrastra este mismo hueco —también pide la rejilla y tampoco
- * recibe estos tres—, pero eso se arregla en su sitio, no aquí.
+ * Aquí vivían sólo los muelles, y por eso el registro los tenía y el PDF no.
+ * Mientras cada salida mantuvo su lista, cada una conocía una familia
+ * distinta. Ahora hay una sola.
  */
-const MUELLES_DE_MAS: Record<string, readonly string[]> = {
-  dock1: ['dock2', 'dock3', 'dock4'],
-};
 
 /**
  * Las que no cuelgan de ninguna otra: se piden siempre.
@@ -133,11 +125,8 @@ export function clavesDeTiempos(
 ): string[] {
   const vistas = new Set<string>(SIEMPRE);
   for (const c of campos) {
-    if (c.key) {
-      vistas.add(String(c.key));
-      for (const extra of MUELLES_DE_MAS[String(c.key)] ?? []) vistas.add(extra);
-    }
-    if (c.countKey) vistas.add(String(c.countKey));
+    if (c.key) vistas.add(String(c.key));
+    for (const extra of clavesQueCuelgan(c)) vistas.add(extra);
   }
   return [...vistas];
 }

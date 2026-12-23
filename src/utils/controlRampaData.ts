@@ -23,6 +23,7 @@ import { resumenMeteo } from '@/utils/meteoEscala';
 import type { EquipmentSelection } from '@/data/equipmentDefinitions';
 import { formatBaggageBelt } from './baggageBelt';
 import { filledLirEditions } from './lirEditions';
+import { camposQueCuelgan } from '@/lib/camposQueCuelgan';
 
 export interface ControlRampaInput {
   flightNumber: string;
@@ -197,21 +198,33 @@ export function buildControlRampa(d: ControlRampaInput): ControlRampa {
   ];
   const otros: ParejaDato[] = [];
   const yaPuesto = new Set<string>();
-  for (const campo of campos) {
-    const clave = String(campo.key);
-    if (EN_LA_HOJA.has(clave) || yaPuesto.has(clave)) continue;
+  /** Añade una fila si tiene valor y la hoja no la lleva ya en su sitio. */
+  const bajarAOtros = (clave: string, label: string, bruto: unknown) => {
+    if (EN_LA_HOJA.has(clave) || yaPuesto.has(clave)) return;
     yaPuesto.add(clave);
-    const bruto = t[campo.key];
     if (typeof bruto === 'boolean') {
-      if (bruto) otros.push({ label: campo.label, value: 'SÍ' });
-      continue;
+      if (bruto) otros.push({ label, value: 'SÍ' });
+      return;
     }
     const v = V(bruto as string | null);
-    if (v) otros.push({ label: campo.label, value: v });
+    if (v) otros.push({ label, value: v });
+  };
+
+  for (const campo of campos) {
+    bajarAOtros(String(campo.key), campo.label, t[campo.key]);
+    /*
+     * Y lo que cuelga del campo: muelles 2º a 4º, jardineras, ristras, las
+     * reediciones de la LIR y el recuento de un sí/no.
+     *
+     * Aquí sólo faltaban los muelles —264 escalas los tenían y la hoja no los
+     * sacaba—, pero se piden todos a `camposQueCuelgan` igual que el PDF y el
+     * registro. Los que la hoja ya lleva en su casilla (jardineras,
+     * tránsitos) los filtra `EN_LA_HOJA`, así que no se duplica nada.
+     */
+    for (const extra of camposQueCuelgan(campo, d.airline)) {
+      bajarAOtros(extra.key, extra.label, t[extra.key as keyof TurnaroundTimes]);
+    }
   }
-  // Las reediciones de la LIR no son campos de la escala sino un añadido suyo,
-  // así que hay que pedirlas aparte o se perderían.
-  for (const ed of filledLirEditions(t)) otros.push({ label: ed.label, value: ed.value });
 
   // Datos de la escala que no son campos de hora pero interesan en la hoja.
   const equipaje = formatBaggageBelt(t.baggageBelt);

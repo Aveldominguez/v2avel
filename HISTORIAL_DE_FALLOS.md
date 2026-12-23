@@ -1565,3 +1565,46 @@ daño del que esa protección defiende.
 para nada que lea la rejilla — ni el PDF, ni el registro. Van tres:
 `dock2`, `dock3` y `pushBackTime`. La forma de encontrarlos no es leer
 código, es coger una escala real y restar.
+
+## La auditoría de campos (23/12/2026): lo que no llegaba al papel
+
+Se repasó, campo por campo, qué registra la app y qué sale por cada salida:
+el registro por bloques, el PDF de la escala y la hoja de Control de Rampa.
+No a ojo: cruzando las 86 claves con dato real de las 1.595 escalas de
+producción contra lo que cada salida sabe pedir.
+
+**El patrón.** La pantalla tiene varios botones «+» que añaden campos sobre la
+marcha —muelles, jardineras, ristras, reediciones de la LIR—. Ninguno de esos
+campos está declarado en ninguna rejilla: los inventa la pantalla al pulsar.
+Cada salida se había ido enterando de unos y no de otros, y **ninguna de las
+tres los tenía todos**:
+
+| Familia | Escalas con dato | Registro | PDF | Control Rampa |
+|---|---:|:---:|:---:|:---:|
+| Muelles 2ª-4ª | **264** | sí | **NO** | **NO** |
+| Jardineras 2ª-6ª | 9 | **NO** | sí | sí |
+| Ristras 2ª-4ª (Amazon) | — | **NO** | sí | **NO** |
+| Reediciones de LIR | 13 | **NO** | sí | sí |
+| Recuento de un sí/no | 7 | sí | **NO** | sí |
+| Datos y horas del ACU | 8 | **NO** | **NO** | **NO** |
+
+Doscientas sesenta y cuatro escalas tenían una hora de 2º Muelle que **no ha
+salido nunca en un documento**. Se arregló en el registro el 22/12 y el propio
+código dejó escrito que el PDF arrastraba el mismo hueco; nadie fue a taparlo.
+
+**Y dos que se imprimían mal, en todas las aerolíneas.** El ACU tiene su
+propio `type`, y el PDF sólo trataba `boolean` y `boolean-text`: todo lo demás
+caía en la rama de texto. Con un booleano dentro, esa rama imprime **`true`**.
+Lo mismo con Tránsitos. Y cuando no había, en vez de «NO» ponía «—».
+
+**Lo que se hizo.** Una sola función, `camposQueCuelgan`, que dice qué cuelga
+de cada campo, y la usan las tres salidas. Es la misma decisión que se tomó en
+su día cuando el PDF dejó de tener su lista propia y pasó a llamar a
+`getEscalaTimeFields`. De paso, las filas de horas del PDF salieron a una
+función con nombre para poder probarlas: hasta ese día no tenían ni una
+prueba, y es el sitio donde se decide qué datos de la escala acaban en papel.
+
+**La lección, que es la de siempre y van tres veces.** Dos listas que deben
+decir lo mismo acaban diciendo cosas distintas. No se arregla sincronizándolas;
+se arregla dejando una. Y el método para encontrarlo no es leer el código: es
+sacar de la base de datos las claves que tienen dato de verdad y restar.

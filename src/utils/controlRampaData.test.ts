@@ -156,6 +156,53 @@ describe('hoja de Control de Rampa', () => {
     expect(etiquetas).not.toContain('Calzos Llegada');
   });
 
+  it('los muelles del botón «+» bajan a «Otros registros»', () => {
+    /*
+     * El fallo, medido el 23/12/2026 sobre las 1.595 escalas de producción:
+     * 264 tenían una hora de 2º Muelle y esa hora no salía NI en esta hoja NI
+     * en el PDF de la escala. 2ª, 3ª y 4ª Muelle no están en ninguna rejilla
+     * —los añade la pantalla con el botón «+»—, así que el bucle que recorre
+     * los campos no los veía.
+     */
+    const h = buildControlRampa(escala({
+      times: { ...getEmptyTimes(), dock1: '10:05', dock2: '10:17', dock3: '10:24' },
+    }));
+    expect(buscar(h.otros, '1ª Muelle')).toBe('10:05');
+    expect(buscar(h.otros, '2ª Muelle')).toBe('10:17');
+    expect(buscar(h.otros, '3ª Muelle')).toBe('10:24');
+    // El 4º no se usó, así que no ocupa sitio en la hoja.
+    expect(buscar(h.otros, '4ª Muelle')).toBeUndefined();
+  });
+
+  it('un muelle sin su primero tampoco se pierde', () => {
+    // Si alguien apunta el 2º y deja el 1º en blanco, el dato sigue siendo
+    // suyo y tiene que salir.
+    const h = buildControlRampa(escala({
+      times: { ...getEmptyTimes(), dock2: '11:40' },
+    }));
+    expect(buscar(h.otros, '2ª Muelle')).toBe('11:40');
+  });
+
+  it('en FedEx y Amazon los muelles se llaman ristras, como en rampa', () => {
+    const h = buildControlRampa(escala({
+      airline: 'FEDEX',
+      times: { ...getEmptyTimes(), dock2: '09:30' },
+    }));
+    expect(buscar(h.otros, '2ª Ristra')).toBe('09:30');
+    expect(buscar(h.otros, '2ª Muelle')).toBeUndefined();
+  });
+
+  it('las jardineras siguen en su casilla y no se duplican abajo', () => {
+    // Van en la hoja, así que pedirlas a `camposQueCuelgan` no debe hacer que
+    // aparezcan además en «Otros registros».
+    const h = buildControlRampa(escala({
+      times: { ...getEmptyTimes(), busArrival: '08:00', bus2: '08:10' },
+    }));
+    expect(buscar(h.otros, '2ª Jardinera')).toBeUndefined();
+    expect(jardinerasConHora({ ...getEmptyTimes(), busArrival: '08:00', bus2: '08:10' }))
+      .toEqual(['08:00', '08:10']);
+  });
+
   it('el coordinador que vino de ARION va a su casilla', () => {
     const h = buildControlRampa(escala({ times: { ...getEmptyTimes(), coordinator: 'FEDERICO' } }));
     expect(h.cabecera.coordinador).toBe('FEDERICO');

@@ -1,14 +1,14 @@
-import { TurnaroundTimes, AirlineCode, AIRLINES, getEscalaTimeFields, getPushBackField, FieldValue } from '@/types/turnaround';
+import { TurnaroundTimes, AirlineCode, AIRLINES, getEscalaTimeFields, getPushBackField, FieldValue, TimeFieldConfig } from '@/types/turnaround';
 // getFieldsByAirline removed: códigos de carga ya no se exportan en PDF
 import { getCompartmentsByAirline, isPairedHold, activeSubHolds } from '@/data/compartmentDefinitions';
 import { getEquipmentCategories, EquipmentSelection } from '@/data/equipmentDefinitions';
 import { formatBaggageBelt } from '@/utils/baggageBelt';
-import { filledLirEditions } from '@/utils/lirEditions';
 import { format } from 'date-fns';
 import { getSignedUrl, getSignedUrls } from '@/utils/storageUrl';
 import { es } from 'date-fns/locale';
 import { supabase } from '@/integrations/supabase/client';
 import { PDF_LIBS, PDF_TOOLBAR_Y_SCRIPT, entregarPdfHtml } from './pdfShell';
+import { camposQueCuelgan } from '@/lib/camposQueCuelgan';
 
 const escapeHtml = (s: string) =>
   String(s ?? '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c] as string));
@@ -147,6 +147,75 @@ export interface PdfImageOptions {
   observationPhotos?: boolean;
 }
 
+/**
+ * Las filas de la tabla de horas del PDF.
+ *
+ * Vive fuera de `generateTurnaroundPdf` para poder probarla: la generación del
+ * PDF entero necesita un navegador, y esto es lo único que decide qué datos de
+ * la escala acaban en el papel. Hasta el 23/12/2026 no tenía ni una prueba, y
+ * se le habían caído dos familias enteras de campos sin que nadie se enterara.
+ */
+export function construirFilasDeHoras(
+  campos: readonly TimeFieldConfig[],
+  times: TurnaroundTimes,
+  airline: AirlineCode,
+): string {
+  return campos.map(f => {
+    let fila: string;
+    if (f.type === 'boolean') {
+      const val = times[f.key] as boolean;
+      fila = `<tr><td>${f.label}</td><td>${val ? 'SÍ' : 'NO'}</td></tr>`;
+    } else if (f.type === 'boolean-text' || f.type === 'acu') {
+      /*
+       * El ACU es un sí/no con los datos del equipo al lado, igual que
+       * `boolean-text`. Tenía su propio tipo y por eso caía en la rama
+       * genérica, que espera texto: en el papel salía «true». Lo llevan las
+       * 28 aerolíneas, así que el fallo estaba en todos los PDF.
+       */
+      const boolVal = times[f.key] as boolean;
+      const textKey = `${String(f.key)}Data` as keyof TurnaroundTimes;
+      const textVal = (times[textKey] as string) || '';
+      fila = `<tr><td>${f.label}</td><td>${boolVal ? `SÍ — ${textVal || '—'}` : 'NO'}</td></tr>`;
+    } else if (f.type === 'number-toggle') {
+      /*
+       * Sí/no con un recuento que vive en `countKey`. También caía en la rama
+       * genérica e imprimía «true» cuando había tránsitos y «—» cuando no.
+       * El cuántos lo pone `camposQueCuelgan`, en la fila de debajo.
+       */
+      const boolVal = times[f.key] as boolean;
+      fila = `<tr><td>${f.label}</td><td>${boolVal ? 'SÍ' : 'NO'}</td></tr>`;
+    } else {
+      const val = times[f.key] as string | null;
+      fila = `<tr><td>${f.label}</td><td>${val || '—'}</td></tr>`;
+    }
+
+    /*
+     * Lo que cuelga del campo, justo detrás de él: los muelles 2º a 4º, las
+     * jardineras 2ª a 6ª, las ristras de Amazon, las reediciones de la LIR y
+     * el recuento que acompaña a un sí/no.
+     *
+     * Antes esto eran tres bloques escritos a mano, y faltaban dos familias.
+     * Medido el 23/12/2026 sobre las 1.595 escalas de producción: 264 tenían
+     * una hora de 2º Muelle que no salía en este PDF, y el recuento de
+     * tránsitos no salía nunca, porque `number-toggle` cae en la rama
+     * genérica y ésa sólo imprime el sí/no.
+     *
+     * Ahora la lista la da `camposQueCuelgan`, la misma que usan el registro
+     * por bloques y la hoja de Control de Rampa. Va FUERA del if/else para
+     * que un recuento colgado de un sí/no también salga.
+     */
+    for (const extra of camposQueCuelgan(f, airline)) {
+      const bruto = times[extra.key as keyof TurnaroundTimes];
+      const texto = typeof bruto === 'number'
+        ? String(bruto)
+        : (typeof bruto === 'string' ? bruto.trim() : '');
+      if (texto) fila += `<tr><td>${extra.label}</td><td>${escapeHtml(texto)}</td></tr>`;
+    }
+
+    return fila;
+  }).join('');
+}
+
 export const generateTurnaroundPdf = async (data: PdfData, images: PdfImageOptions = {}) => {
   const airlineInfo = AIRLINES.find(a => a.code === data.airline);
   // Los mismos campos que muestra la escala: el PDF no decide por su cuenta.
@@ -193,61 +262,7 @@ export const generateTurnaroundPdf = async (data: PdfData, images: PdfImageOptio
   };
 
   // Build times rows
-  const timesRows = timeFields.map(f => {
-    if (f.type === 'boolean') {
-      const val = data.times[f.key] as boolean;
-      return `<tr><td>${f.label}</td><td>${val ? 'SÍ' : 'NO'}</td></tr>`;
-    }
-    if (f.type === 'boolean-text') {
-      const boolVal = data.times[f.key] as boolean;
-      const textKey = `${String(f.key)}Data` as keyof TurnaroundTimes;
-      const textVal = (data.times[textKey] as string) || '';
-      return `<tr><td>${f.label}</td><td>${boolVal ? `SÍ — ${textVal || '—'}` : 'NO'}</td></tr>`;
-    }
-    const val = data.times[f.key] as string | null;
-    let row = `<tr><td>${f.label}</td><td>${val || '—'}</td></tr>`;
-
-    // Add extra ristra rows for Amazon after firstBag
-    if (f.key === 'firstBag' && data.airline === 'AMAZON') {
-      const ristraFields: { key: keyof TurnaroundTimes; label: string }[] = [
-        { key: 'ristra2', label: 'Envío 2ª Ristra' },
-        { key: 'ristra3', label: 'Envío 3ª Ristra' },
-        { key: 'ristra4', label: 'Envío 4ª Ristra' },
-      ];
-      for (const r of ristraFields) {
-        const rVal = data.times[r.key] as string | null;
-        if (rVal) {
-          row += `<tr><td>${r.label}</td><td>${rVal}</td></tr>`;
-        }
-      }
-    }
-
-    // Reediciones de la LIR, justo detrás de la primera.
-    if (f.key === 'lirReception') {
-      for (const ed of filledLirEditions(data.times)) {
-        row += `<tr><td>${ed.label}</td><td>${ed.value}</td></tr>`;
-      }
-    }
-
-    // Add extra jardinera rows after busArrival
-    if (f.key === 'busArrival') {
-      const busFields: { key: keyof TurnaroundTimes; label: string }[] = [
-        { key: 'bus2', label: '2ª Jardinera' },
-        { key: 'bus3', label: '3ª Jardinera' },
-        { key: 'bus4', label: '4ª Jardinera' },
-        { key: 'bus5', label: '5ª Jardinera' },
-        { key: 'bus6', label: '6ª Jardinera' },
-      ];
-      for (const b of busFields) {
-        const bVal = data.times[b.key] as string | null;
-        if (bVal) {
-          row += `<tr><td>${b.label}</td><td>${bVal}</td></tr>`;
-        }
-      }
-    }
-
-    return row;
-  }).join('');
+  const timesRows = construirFilasDeHoras(timeFields, data.times, data.airline);
 
   // Build compartments
   let compartmentsHtml = '';
