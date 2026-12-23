@@ -24,3 +24,7 @@ dist-ssr
 *.sw?
 .env
 .env.local
+
+# Temporales de wrangler: código compilado del servidor de desarrollo.
+# Se regeneran en cada arranque y no pintan nada en git.
+.wrangler/
