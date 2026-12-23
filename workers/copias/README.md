@@ -64,16 +64,16 @@ En `wrangler tail` tiene que salir una línea como
 **6. Blindar las mensuales contra borrados.** Esto es lo que hace que un fallo
 de hoy no se coma la copia buena del mes pasado:
 
-    npx wrangler r2 bucket lock add v2avel-copias \
-      --name mensuales-intocables --prefix copias/mensual/ --retain-indefinitely
+    npx wrangler r2 bucket lock add v2avel-copias mensuales-intocables copias/mensual/ \
+      --retention-indefinite -J eu
 
 Los *bucket locks* bloquean sobrescrituras y borrados pero **no** impiden
 subir objetos nuevos, que es justo lo que necesitamos.
 
 **7. Podar las diarias**, que si no se acumulan:
 
-    npx wrangler r2 bucket lifecycle add v2avel-copias \
-      --name caducar-diarias --prefix copias/diaria/ --expire-days 30
+    npx wrangler r2 bucket lifecycle add v2avel-copias caducar-diarias copias/diaria/ \
+      --expire-days 30 -J eu
 
 Si una regla de caducidad y un bloqueo se pisan, **gana el bloqueo**. Por eso
 el bloqueo va sobre `copias/mensual/` y la caducidad sobre `copias/diaria/`:
