@@ -30,7 +30,7 @@ import {
 import { supabase } from '@/integrations/supabase/client';
 import { PasswordStrength, evaluatePassword, isPasswordStrong, generateStrongPassword } from '@/components/admin/PasswordStrength';
 import { IssueReportsCard } from '@/components/admin/IssueReportsCard';
-import { StandaloneReportsCard } from '@/components/admin/StandaloneReportsCard';
+import { InformesCard } from '@/components/admin/InformesCard';
 import { RecuperarDatosCard } from '@/components/admin/RecuperarDatosCard';
 import { MeteoPendienteCard } from '@/components/admin/MeteoPendienteCard';
 import { EspacioFotosCard } from '@/components/admin/EspacioFotosCard';
@@ -415,7 +415,12 @@ const AdminPanel: React.FC = () => {
         {/* Reportes de fallos de la app */}
         {user && <IssueReportsCard adminUserId={user.id} />}
 
-        <StandaloneReportsCard usuarios={users} />
+        {/*
+          * Todos los informes, con escala y sin ella. Sustituye al apartado
+          * de «informes sueltos», que enseñaba una tabla vacía mientras los
+          * 11 informes de verdad estaban enterrados dentro de las escalas.
+          */}
+        <InformesCard usuarios={users} />
 
         <RecuperarDatosCard usuarios={users} />
 

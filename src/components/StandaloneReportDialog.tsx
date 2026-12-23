@@ -16,8 +16,11 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { toast } from '@/hooks/use-toast';
-import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { useAdmin } from '@/hooks/useAdmin';
+import {
+  actualizarInforme, borrarInforme, guardarInforme, listarInformes,
+} from '@/lib/informes';
 import { useMyProfile } from '@/hooks/useMyProfile';
 import { generateIncidentPdf } from '@/utils/generateIncidentPdf';
 import { cn } from '@/lib/utils';
@@ -33,6 +36,8 @@ interface InformeGuardado {
   report_date: string;
   location: string | null;
   description: string;
+  /** De quién trata, cuando trata de alguien. */
+  sobre_quien: string | null;
   created_at: string;
 }
 
@@ -71,10 +76,18 @@ export const nombreArchivoInforme = (fechaIso: string, ubicacion: string): strin
  */
 export const StandaloneReportDialog: React.FC<StandaloneReportDialogProps> = ({ open, onOpenChange }) => {
   const { user } = useAuth();
+  const { isAdmin } = useAdmin();
   const { displayName } = useMyProfile();
 
   const hoy = format(new Date(), 'yyyy-MM-dd');
   const [editandoId, setEditandoId] = useState<string | null>(null);
+  /*
+   * De quién trata el informe, cuando trata de alguien. Hay informes sobre un
+   * hecho aislado o sobre una actuación inapropiada de un trabajador que no
+   * van ligados a ninguna escala. Texto libre de momento: la plantilla llega
+   * con el módulo de Formación.
+   */
+  const [sobreQuien, setSobreQuien] = useState('');
   const [nombre, setNombre] = useState('');
   const [fecha, setFecha] = useState(hoy);
   const [ubicacion, setUbicacion] = useState('');
@@ -94,19 +107,26 @@ export const StandaloneReportDialog: React.FC<StandaloneReportDialogProps> = ({ 
     setNombre(displayName);
     setFecha(format(new Date(), 'yyyy-MM-dd'));
     setUbicacion('');
+    setSobreQuien('');
     setDescripcion('');
   }, [displayName]);
 
   const cargarPrevios = useCallback(async () => {
     if (!user) return;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data } = await (supabase as any)
-      .from('standalone_reports')
-      .select('id, author_name, report_date, location, description, created_at')
-      .eq('user_id', user.id)
-      .order('report_date', { ascending: false })
-      .limit(10);
-    if (data) setPrevios(data as InformeGuardado[]);
+    const { datos, error } = await listarInformes({ autorId: user.id, origen: 'suelto' });
+    // Si falla, se deja la lista como estaba y no se vacía: enseñar «no tienes
+    // informes» cuando lo que pasa es que no se han podido leer hace pensar
+    // que se han perdido.
+    if (error) return;
+    setPrevios(datos.slice(0, 10).map((r) => ({
+      id: r.id,
+      author_name: r.autorNombre,
+      report_date: r.fecha,
+      location: r.lugar,
+      description: r.descripcion,
+      sobre_quien: r.sobreQuien,
+      created_at: r.creadoEn,
+    })));
   }, [user]);
 
   useEffect(() => {
@@ -131,19 +151,20 @@ export const StandaloneReportDialog: React.FC<StandaloneReportDialogProps> = ({ 
     if (!user || faltaAlgo) return;
     setGuardando(true);
     try {
-      const fila = {
-        user_id: user.id,
-        author_name: nombre.trim(),
-        report_date: fecha,
-        location: ubicacion.trim() || null,
-        description: descripcion.trim(),
+      const comun = {
+        autorNombre: nombre.trim(),
+        fecha,
+        descripcion: descripcion.trim(),
+        lugar: ubicacion.trim() || null,
+        sobreQuien: sobreQuien.trim() || null,
+        // Las casillas se guardan tal cual se imprimen, para que el informe
+        // que reexporte un responsable salga igual que el que se entregó.
+        casillas: datosPdf().casillas,
       };
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const q = (supabase as any).from('standalone_reports');
       const { error } = editandoId
-        ? await q.update({ ...fila, updated_at: new Date().toISOString() }).eq('id', editandoId)
-        : await q.insert(fila);
-      if (error) throw error;
+        ? await actualizarInforme(editandoId, comun)
+        : await guardarInforme({ ...comun, autorId: user.id, origen: 'suelto' });
+      if (error) throw new Error(error);
       toast({ title: editandoId ? 'Informe actualizado' : 'Informe guardado' });
       await cargarPrevios();
       limpiar();
@@ -202,6 +223,7 @@ export const StandaloneReportDialog: React.FC<StandaloneReportDialogProps> = ({ 
     setNombre(r.author_name);
     setFecha(r.report_date);
     setUbicacion(r.location ?? '');
+    setSobreQuien(r.sobre_quien ?? '');
     setDescripcion(r.description);
   };
 
@@ -209,9 +231,8 @@ export const StandaloneReportDialog: React.FC<StandaloneReportDialogProps> = ({ 
     if (!aBorrar) return;
     setBorrando(true);
     try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { error } = await (supabase as any).from('standalone_reports').delete().eq('id', aBorrar.id);
-      if (error) throw error;
+      const { error } = await borrarInforme(aBorrar.id);
+      if (error) throw new Error(error);
       if (editandoId === aBorrar.id) limpiar();
       await cargarPrevios();
       toast({ title: 'Informe borrado' });
@@ -266,6 +287,17 @@ export const StandaloneReportDialog: React.FC<StandaloneReportDialogProps> = ({ 
                 className="font-mono"
               />
             </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="inf-sobre">Sobre quién <span className="text-muted-foreground">(opcional)</span></Label>
+            <Input
+              id="inf-sobre"
+              value={sobreQuien}
+              onChange={(e) => setSobreQuien(e.target.value)}
+              placeholder="Nombre del trabajador, si el informe trata de alguien"
+              maxLength={80}
+            />
           </div>
 
           <div className="space-y-2">
@@ -325,14 +357,23 @@ export const StandaloneReportDialog: React.FC<StandaloneReportDialogProps> = ({ 
                       {fechaImpresa(r.report_date)}{r.location ? ` · ${r.location}` : ''}
                     </p>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setABorrar(r)}
-                    className="shrink-0 rounded p-1 text-muted-foreground hover:text-destructive"
-                    aria-label="Borrar informe"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  {/*
+                    * Borrar sólo los administradores, y lo impone la base de
+                    * datos con su política. Un informe sobre un hecho aislado
+                    * o sobre una actuación inapropiada es una constancia, y
+                    * quien lo escribe no debería poder hacerla desaparecer
+                    * después. Corregirlo sí, pulsando encima.
+                    */}
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => setABorrar(r)}
+                      className="shrink-0 rounded p-1 text-muted-foreground hover:text-destructive"
+                      aria-label="Borrar informe"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               ))}
             </div>

@@ -59,6 +59,8 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { format } from 'date-fns';
+import { useAuth } from '@/hooks/useAuth';
+import { guardarInformeDeEscala } from '@/lib/informes';
 import { es } from 'date-fns/locale';
 
 import { WindAlertBadge } from '@/components/WindAlertBadge';
@@ -92,6 +94,7 @@ const TurnaroundForm: React.FC = () => {
   const [tango, setTango] = useState('');
   const [isRemote, setIsRemote] = useState(false);
   const [aircraftModel, setAircraftModel] = useState('');
+  const { user } = useAuth();
   const [remoteLocation, setRemoteLocation] = useState('');
   const [matricula, setMatricula] = useState('');
   // Firma la hoja de Control de Rampa como capataz.
@@ -2173,7 +2176,41 @@ const TurnaroundForm: React.FC = () => {
                 reportData={incidentReport}
                 onSave={setIncidentReport}
                 onPersist={isEditing && id
-                  ? async (data) => { await handleSave({ incidentReport: data }); }
+                  ? async (data) => {
+                      await handleSave({ incidentReport: data });
+                      /*
+                       * Y además a la tabla de informes, que es desde donde se
+                       * consultan. Dentro del JSONB de la escala no se puede
+                       * ni listar ni buscar: para encontrar uno había que ir
+                       * abriendo escalas de una en una.
+                       *
+                       * Se guarda en los dos sitios a la vez, no en uno: el
+                       * PDF de la escala y el recuperador leen `incidentReport`
+                       * de `times`. Sacarlo de ahí es trabajo de la fase 4,
+                       * cuando salga del blob la escala entera.
+                       *
+                       * El fallo se traga a posta. La escala YA está guardada
+                       * cuando se llega aquí, así que avisar de un fallo haría
+                       * creer que no se ha guardado nada, que es lo contrario
+                       * de lo que pasa. Y si la migración todavía no se ha
+                       * pasado, esto falla sin romper el guardado de siempre.
+                       */
+                      const { error } = await guardarInformeDeEscala({
+                        escalaId: id,
+                        autorId: user?.id ?? '',
+                        autorNombre: data.nombre,
+                        fecha: format(date, 'yyyy-MM-dd'),
+                        descripcion: data.descripcion,
+                        vuelo: flightNumber,
+                        origen: 'escala',
+                        casillas: [
+                          { etiqueta: 'NOMBRE', valor: data.nombre },
+                          { etiqueta: 'VUELO/FECHA', valor: `${flightNumber} / ${format(date, 'dd/MM/yyyy')}` },
+                          { etiqueta: 'PARKING', valor: tango || remoteLocation || '—' },
+                        ],
+                      });
+                      if (error) console.warn('[informes] no se pudo copiar el informe de la escala:', error);
+                    }
                   : undefined}
               />
             </CardTitle>

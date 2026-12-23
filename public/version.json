@@ -1,10 +1,14 @@
 {
-  "version": "4.944",
+  "version": "4.946",
   "changelog": [
-    "El aviso de «guardado automático detenido» ya se apaga solo en cuanto deja de haber peligro. Se quedaba puesto el resto de la escala aunque el problema estuviera resuelto.",
-    "Y mientras ese aviso está puesto, lo que escribas sigue quedando apuntado en el registro, con tu nombre y su hora. Antes no se apuntaba nada: dos horas de trabajo podían no llegar a ninguna parte.",
-    "La hora de Fin Push Back ya deja su fila en el registro. Se quedaba fuera, igual que les pasaba a los muelles.",
-    "Las horas van al registro en TODOS los móviles. Hasta ahora había que encenderlo a mano en cada aparato, así que casi en ninguno estaba.",
-    "Temporal: al apuntar Calzos Llegada y Calzos Salida, el móvil manda solo su diario de fallos. No tienes que hacer nada ni verás nada; sirve para cotejar lo que pasa en rampa. Se quita desde Interruptores de fase."
+    "Los informes tienen su propio sitio. En el panel hay un apartado «Informes» con buscador y filtros por fecha, autor y si van ligados a una escala o no.",
+    "Los 11 informes que había escritos dentro de las escalas ya se pueden consultar. Estaban guardados, pero enterrados: para encontrar uno había que ir abriendo escalas de una en una.",
+    "El informe suelto tiene ahora un campo «Sobre quién», para los que tratan de un trabajador y de un hecho aislado, sin escala.",
+    "Un informe ya no lo puede borrar quien lo escribió, sólo un administrador. Corregirlo sí. Un informe es una constancia y no debería poder desaparecer.",
+    "El 2º, 3º y 4º Muelle ya salen en el PDF de la escala y en la hoja de Control de Rampa. No salían en ninguno de los dos: hay 264 escalas con una hora de 2º Muelle que nunca ha llegado a un papel.",
+    "El ACU imprimía «true» en el PDF. Ahora pone SÍ con sus datos y sus horas de puesta y retirada, que tampoco se imprimían. Pasaba en todas las aerolíneas.",
+    "Tránsitos también imprimía «true», y nunca decía cuántos. Ahora pone SÍ o NO y debajo el recuento.",
+    "El registro apunta ahora las jardineras 2ª a 6ª, las ristras de Amazon, las reediciones de la LIR y los datos del ACU y del ASU. Se le escapaban: sólo vigilaba los muelles.",
+    "Por dentro: los campos del botón «+» se piden desde un solo sitio, así que el registro, el PDF y la hoja de Control de Rampa ya no pueden volver a conocer cada uno una lista distinta."
   ]
 }
