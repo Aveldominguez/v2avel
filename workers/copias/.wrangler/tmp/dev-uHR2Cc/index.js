@@ -106,10 +106,11 @@ var FUERA = [
   }
 ];
 var tablasDe = /* @__PURE__ */ __name((cadencia) => TABLAS.filter((t) => t.en.includes(cadencia)), "tablasDe");
-var carpetaDe = /* @__PURE__ */ __name((fechaIso, cadencia) => `copias/${cadencia}/${fechaIso}`, "carpetaDe");
-var rutaDePagina = /* @__PURE__ */ __name((fechaIso, cadencia, tabla, pagina) => `${carpetaDe(fechaIso, cadencia)}/${tabla}/${String(pagina).padStart(4, "0")}.ndjson.enc`, "rutaDePagina");
-var rutaDelManifiesto = /* @__PURE__ */ __name((fechaIso, cadencia) => `${carpetaDe(fechaIso, cadencia)}/manifiesto.json.enc`, "rutaDelManifiesto");
-var rutaDeCompleta = /* @__PURE__ */ __name((fechaIso, cadencia) => `${carpetaDe(fechaIso, cadencia)}/COMPLETA`, "rutaDeCompleta");
+var selloDe = /* @__PURE__ */ __name((ahora) => `${ahora.toISOString().slice(0, 10)}T${ahora.toISOString().slice(11, 13)}${ahora.toISOString().slice(14, 16)}`, "selloDe");
+var carpetaDe = /* @__PURE__ */ __name((sello, cadencia) => `copias/${cadencia}/${sello}`, "carpetaDe");
+var rutaDePagina = /* @__PURE__ */ __name((sello, cadencia, tabla, pagina) => `${carpetaDe(sello, cadencia)}/${tabla}/${String(pagina).padStart(4, "0")}.ndjson.enc`, "rutaDePagina");
+var rutaDelManifiesto = /* @__PURE__ */ __name((sello, cadencia) => `${carpetaDe(sello, cadencia)}/manifiesto.json.enc`, "rutaDelManifiesto");
+var rutaDeCompleta = /* @__PURE__ */ __name((sello, cadencia) => `${carpetaDe(sello, cadencia)}/COMPLETA`, "rutaDeCompleta");
 var aNdjson = /* @__PURE__ */ __name((filas) => filas.map((f) => JSON.stringify(f)).join("\n") + (filas.length ? "\n" : ""), "aNdjson");
 var AVISOS = [
   "Las cuentas de acceso viven en el esquema `auth` de Supabase y NO salen aqu\xED: esta copia se saca por la API de datos, que s\xF3lo ve `public`. Al restaurar, `profiles` y `user_roles` apuntar\xE1n a cuentas que hay que volver a crear. Para las cuentas hace falta la exportaci\xF3n propia de Supabase.",
@@ -148,7 +149,7 @@ async function traerPagina(env, tabla, desde, pedirTotal) {
   return { filas, total };
 }
 __name(traerPagina, "traerPagina");
-async function volcarTabla(env, clave, fecha, cadencia, tabla) {
+async function volcarTabla(env, clave, sello, cadencia, tabla) {
   let desde = 0;
   let pagina = 0;
   let filas = 0;
@@ -158,7 +159,7 @@ async function volcarTabla(env, clave, fecha, cadencia, tabla) {
     const { filas: lote, total: cuantas } = await traerPagina(env, tabla, desde, pagina === 0);
     if (pagina === 0) total = cuantas;
     if (lote.length === 0) break;
-    const ruta = rutaDePagina(fecha, cadencia, tabla.nombre, pagina);
+    const ruta = rutaDePagina(sello, cadencia, tabla.nombre, pagina);
     const sobre = await cifrar(clave, new TextEncoder().encode(aNdjson(lote)), ruta);
     await env.COPIAS.put(ruta, sobre);
     filas += lote.length;
@@ -178,14 +179,16 @@ __name(volcarTabla, "volcarTabla");
 async function hacerCopia(env, cadencia, ahora = /* @__PURE__ */ new Date()) {
   const clave = await claveDesdeBase64(env.COPIAS_CLAVE);
   const fecha = hoy(ahora);
+  const sello = selloDe(ahora);
   const empezada = ahora.toISOString();
   const tablas = [];
   for (const tabla of tablasDe(cadencia)) {
-    tablas.push(await volcarTabla(env, clave, fecha, cadencia, tabla));
+    tablas.push(await volcarTabla(env, clave, sello, cadencia, tabla));
   }
   const manifiesto = {
     version: 1,
     fecha,
+    sello,
     cadencia,
     empezada,
     terminada: (/* @__PURE__ */ new Date()).toISOString(),
@@ -193,12 +196,12 @@ async function hacerCopia(env, cadencia, ahora = /* @__PURE__ */ new Date()) {
     fuera: FUERA,
     avisos: AVISOS
   };
-  const rutaMan = rutaDelManifiesto(fecha, cadencia);
+  const rutaMan = rutaDelManifiesto(sello, cadencia);
   await env.COPIAS.put(
     rutaMan,
     await cifrar(clave, new TextEncoder().encode(JSON.stringify(manifiesto, null, 2)), rutaMan)
   );
-  await env.COPIAS.put(rutaDeCompleta(fecha, cadencia), new TextEncoder().encode(manifiesto.terminada));
+  await env.COPIAS.put(rutaDeCompleta(sello, cadencia), new TextEncoder().encode(manifiesto.terminada));
   return manifiesto;
 }
 __name(hacerCopia, "hacerCopia");

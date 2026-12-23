@@ -115,9 +115,9 @@ describe('una copia entera', () => {
     await hacerCopia(entorno(cubo), 'diaria', new Date('2026-12-23T01:00:00Z'));
 
     const claves = [...cubo.objetos.keys()];
-    expect(claves).toContain('copias/diaria/2026-12-23/COMPLETA');
+    expect(claves).toContain('copias/diaria/2026-12-23T0100/COMPLETA');
     // Lo último que se escribe: así su presencia prueba que lo demás está.
-    expect(claves.at(-1)).toBe('copias/diaria/2026-12-23/COMPLETA');
+    expect(claves.at(-1)).toBe('copias/diaria/2026-12-23T0100/COMPLETA');
   });
 
   it('si una tabla falla NO deja la marca, para que la copia a medias se note', async () => {
@@ -165,7 +165,7 @@ describe('una copia entera', () => {
 
     await hacerCopia(entorno(cubo), 'diaria', new Date('2026-12-23T01:00:00Z'));
 
-    const ruta = 'copias/diaria/2026-12-23/turnarounds/0000.ndjson.enc';
+    const ruta = 'copias/diaria/2026-12-23T0100/turnarounds/0000.ndjson.enc';
     const claro = await descifrar(await claveDesdeBase64(CLAVE), cubo.objetos.get(ruta)!, ruta);
     const lineas = new TextDecoder().decode(claro).trim().split('\n');
     expect(lineas).toHaveLength(2);
@@ -295,7 +295,7 @@ describe('que la tabla se copie ENTERA, que es de lo que iba todo esto', () => {
     vi.stubGlobal('fetch', fn);
 
     await hacerCopia(entorno(cubo), 'diaria', new Date('2026-12-23T01:00:00Z'));
-    const ruta = 'copias/diaria/2026-12-23/turnarounds/0001.ndjson.enc';
+    const ruta = 'copias/diaria/2026-12-23T0100/turnarounds/0001.ndjson.enc';
     const claro = await descifrar(await claveDesdeBase64(CLAVE), cubo.objetos.get(ruta)!, ruta);
     // La segunda página tiene que empezar justo donde acabó la primera.
     expect(JSON.parse(new TextDecoder().decode(claro).split('\n')[0]))
@@ -402,7 +402,7 @@ describe('la consulta de estado, que es lo único que contesta por HTTP', () => 
   it('cualquier otra ruta no existe', async () => {
     const cubo = cuboFalso();
     const r = await worker.fetch(
-      new Request('https://copias.example/copias/diaria/2026-12-23/turnarounds/0000.ndjson.enc'),
+      new Request('https://copias.example/copias/diaria/2026-12-23T0100/turnarounds/0000.ndjson.enc'),
       { ...entorno(cubo), ESTADO_SECRETO: 'abracadabra' } as never,
     );
     // No hay forma de bajarse una copia por aquí. No es un olvido.

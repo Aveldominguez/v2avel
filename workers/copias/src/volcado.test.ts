@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  FUERA, TABLAS, aNdjson, carpetaDe, rutaDeCompleta, rutaDePagina, rutaDelManifiesto, tablasDe,
+  FUERA, TABLAS, aNdjson, carpetaDe, rutaDeCompleta, rutaDePagina, rutaDelManifiesto,
+  selloDe, tablasDe,
 } from './volcado.ts';
 
 describe('el catálogo de tablas', () => {
@@ -106,38 +107,38 @@ describe('qué entra en cada copia', () => {
 });
 
 describe('dónde se guarda cada cosa', () => {
-  it('la fecha va en ISO, para que ordene sola', () => {
-    expect(carpetaDe('2026-12-23', 'diaria')).toBe('copias/diaria/2026-12-23');
+  it('la fecha va en ISO y delante, para que ordene sola', () => {
+    expect(carpetaDe('2026-12-23T0100', 'diaria')).toBe('copias/diaria/2026-12-23T0100');
   });
 
   it('la cadencia va antes de la fecha, que es por donde se poda', () => {
     // Las diarias caducan; las mensuales se quedan bloqueadas. Si la fecha
     // fuera primero, no habría forma de poner una regla por cadencia.
-    expect(carpetaDe('2026-12-23', 'mensual').startsWith('copias/mensual/')).toBe(true);
+    expect(carpetaDe('2026-12-23T0100', 'mensual').startsWith('copias/mensual/')).toBe(true);
   });
 
   it('las páginas van numeradas con ceros delante', () => {
     // Sin los ceros, la página 10 se ordena antes que la 2.
-    expect(rutaDePagina('2026-12-23', 'diaria', 'turnarounds', 0))
-      .toBe('copias/diaria/2026-12-23/turnarounds/0000.ndjson.enc');
-    expect(rutaDePagina('2026-12-23', 'diaria', 'turnarounds', 12))
-      .toBe('copias/diaria/2026-12-23/turnarounds/0012.ndjson.enc');
+    expect(rutaDePagina('2026-12-23T0100', 'diaria', 'turnarounds', 0))
+      .toBe('copias/diaria/2026-12-23T0100/turnarounds/0000.ndjson.enc');
+    expect(rutaDePagina('2026-12-23T0100', 'diaria', 'turnarounds', 12))
+      .toBe('copias/diaria/2026-12-23T0100/turnarounds/0012.ndjson.enc');
   });
 
   it('se ordenan bien de la 2 a la 10', () => {
-    const rutas = [2, 10, 1].map((p) => rutaDePagina('2026-12-23', 'diaria', 't', p));
+    const rutas = [2, 10, 1].map((p) => rutaDePagina('2026-12-23T0100', 'diaria', 't', p));
     expect([...rutas].sort()).toEqual([rutas[2], rutas[0], rutas[1]]);
   });
 
   it('el manifiesto y la marca van en la carpeta de la copia', () => {
-    const carpeta = carpetaDe('2026-12-23', 'semanal');
-    expect(rutaDelManifiesto('2026-12-23', 'semanal')).toBe(`${carpeta}/manifiesto.json.enc`);
-    expect(rutaDeCompleta('2026-12-23', 'semanal')).toBe(`${carpeta}/COMPLETA`);
+    const carpeta = carpetaDe('2026-12-23T0100', 'semanal');
+    expect(rutaDelManifiesto('2026-12-23T0100', 'semanal')).toBe(`${carpeta}/manifiesto.json.enc`);
+    expect(rutaDeCompleta('2026-12-23T0100', 'semanal')).toBe(`${carpeta}/COMPLETA`);
   });
 
   it('el manifiesto también va cifrado', () => {
     // Si fuera en claro, diría de qué tablas hay datos y cuántas filas.
-    expect(rutaDelManifiesto('2026-12-23', 'diaria').endsWith('.enc')).toBe(true);
+    expect(rutaDelManifiesto('2026-12-23T0100', 'diaria').endsWith('.enc')).toBe(true);
   });
 });
 
@@ -167,5 +168,37 @@ describe('el formato de las filas', () => {
   it('los acentos sobreviven', () => {
     const salida = aNdjson([{ autor: 'Óscar Dávila' }]);
     expect(JSON.parse(salida.trim()).autor).toBe('Óscar Dávila');
+  });
+});
+
+
+describe('cada ejecución va a su propia carpeta', () => {
+  it('el sello lleva la hora y el minuto, en UTC', () => {
+    expect(selloDe(new Date('2026-12-23T01:00:00Z'))).toBe('2026-12-23T0100');
+    expect(selloDe(new Date('2027-01-01T03:07:59Z'))).toBe('2027-01-01T0307');
+  });
+
+  it('dos intentos del mismo día NO comparten carpeta', () => {
+    /*
+     * Esto es lo que hace que el candado de R2 no sea una trampa. El candado
+     * bloquea la SOBREESCRITURA, no sólo el borrado: si la copia mensual se
+     * corta a mitad y el segundo intento escribiera en la misma carpeta,
+     * chocaría con las páginas ya puestas y fallaría para siempre. Te
+     * quedarías sin copia mensual de ese mes y sin forma de arreglarlo.
+     */
+    const primero = selloDe(new Date('2027-01-01T03:00:00Z'));
+    const segundo = selloDe(new Date('2027-01-01T03:40:00Z'));
+    expect(primero).not.toBe(segundo);
+    expect(carpetaDe(primero, 'mensual')).not.toBe(carpetaDe(segundo, 'mensual'));
+  });
+
+  it('la fecha sigue delante, así que ordenan solas y se buscan por fecha', () => {
+    const sellos = [
+      selloDe(new Date('2026-12-23T01:00:00Z')),
+      selloDe(new Date('2026-12-23T19:00:00Z')),
+      selloDe(new Date('2026-12-24T01:00:00Z')),
+    ];
+    expect([...sellos].sort()).toEqual(sellos);
+    expect(sellos.filter((s) => s.startsWith('2026-12-23'))).toHaveLength(2);
   });
 });

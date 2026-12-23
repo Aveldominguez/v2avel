@@ -16,7 +16,7 @@
  */
 import { claveDesdeBase64, cifrar } from './cifrado.ts';
 import {
-  AVISOS, FUERA, aNdjson, rutaDeCompleta, rutaDePagina, rutaDelManifiesto,
+  AVISOS, FUERA, aNdjson, rutaDeCompleta, rutaDePagina, rutaDelManifiesto, selloDe,
   tablasDe, type Cadencia, type Manifiesto, type ResumenDeTabla, type Tabla,
 } from './volcado.ts';
 
@@ -107,7 +107,7 @@ async function traerPagina(
 
 /** Vuelca una tabla entera, página a página, cifrando cada una antes de subir. */
 async function volcarTabla(
-  env: Entorno, clave: CryptoKey, fecha: string, cadencia: Cadencia, tabla: Tabla,
+  env: Entorno, clave: CryptoKey, sello: string, cadencia: Cadencia, tabla: Tabla,
 ): Promise<ResumenDeTabla> {
   let desde = 0;
   let pagina = 0;
@@ -120,7 +120,7 @@ async function volcarTabla(
     if (pagina === 0) total = cuantas;
     if (lote.length === 0) break;
 
-    const ruta = rutaDePagina(fecha, cadencia, tabla.nombre, pagina);
+    const ruta = rutaDePagina(sello, cadencia, tabla.nombre, pagina);
     const sobre = await cifrar(clave, new TextEncoder().encode(aNdjson(lote)), ruta);
     await env.COPIAS.put(ruta, sobre);
 
@@ -171,16 +171,18 @@ async function volcarTabla(
 export async function hacerCopia(env: Entorno, cadencia: Cadencia, ahora = new Date()) {
   const clave = await claveDesdeBase64(env.COPIAS_CLAVE);
   const fecha = hoy(ahora);
+  const sello = selloDe(ahora);
   const empezada = ahora.toISOString();
   const tablas: ResumenDeTabla[] = [];
 
   for (const tabla of tablasDe(cadencia)) {
-    tablas.push(await volcarTabla(env, clave, fecha, cadencia, tabla));
+    tablas.push(await volcarTabla(env, clave, sello, cadencia, tabla));
   }
 
   const manifiesto: Manifiesto = {
     version: 1,
     fecha,
+    sello,
     cadencia,
     empezada,
     terminada: new Date().toISOString(),
@@ -189,14 +191,14 @@ export async function hacerCopia(env: Entorno, cadencia: Cadencia, ahora = new D
     avisos: AVISOS,
   };
 
-  const rutaMan = rutaDelManifiesto(fecha, cadencia);
+  const rutaMan = rutaDelManifiesto(sello, cadencia);
   await env.COPIAS.put(
     rutaMan,
     await cifrar(clave, new TextEncoder().encode(JSON.stringify(manifiesto, null, 2)), rutaMan),
   );
 
   // La última, siempre. Es lo que dice que lo de arriba está entero.
-  await env.COPIAS.put(rutaDeCompleta(fecha, cadencia), new TextEncoder().encode(manifiesto.terminada));
+  await env.COPIAS.put(rutaDeCompleta(sello, cadencia), new TextEncoder().encode(manifiesto.terminada));
 
   return manifiesto;
 }

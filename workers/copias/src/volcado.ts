@@ -145,16 +145,32 @@ export const tablasDe = (cadencia: Cadencia): Tabla[] =>
  * porque es lo que se mira para podar: las diarias caducan y las mensuales
  * se quedan bloqueadas para siempre.
  */
-export const carpetaDe = (fechaIso: string, cadencia: Cadencia): string =>
-  `copias/${cadencia}/${fechaIso}`;
+/**
+ * El sello de una ejecución: `2026-12-23T0100`, en UTC.
+ *
+ * Lleva la hora y el minuto, y NO sólo la fecha, porque cada ejecución tiene
+ * que escribir en su propia carpeta. Con la fecha a secas, un segundo intento
+ * del mismo día pisaba al primero, y bajo el candado de R2 —que bloquea la
+ * sobreescritura, no sólo el borrado— ese segundo intento fallaría para
+ * siempre: una copia mensual que se corta a mitad se quedaría sin arreglo
+ * posible hasta el mes siguiente.
+ *
+ * La fecha va delante, así que las carpetas siguen ordenando solas y siguen
+ * encontrándose buscando por la fecha.
+ */
+export const selloDe = (ahora: Date): string =>
+  `${ahora.toISOString().slice(0, 10)}T${ahora.toISOString().slice(11, 13)}${ahora.toISOString().slice(14, 16)}`;
+
+export const carpetaDe = (sello: string, cadencia: Cadencia): string =>
+  `copias/${cadencia}/${sello}`;
 
 export const rutaDePagina = (
-  fechaIso: string, cadencia: Cadencia, tabla: string, pagina: number,
+  sello: string, cadencia: Cadencia, tabla: string, pagina: number,
 ): string =>
-  `${carpetaDe(fechaIso, cadencia)}/${tabla}/${String(pagina).padStart(4, '0')}.ndjson.enc`;
+  `${carpetaDe(sello, cadencia)}/${tabla}/${String(pagina).padStart(4, '0')}.ndjson.enc`;
 
-export const rutaDelManifiesto = (fechaIso: string, cadencia: Cadencia): string =>
-  `${carpetaDe(fechaIso, cadencia)}/manifiesto.json.enc`;
+export const rutaDelManifiesto = (sello: string, cadencia: Cadencia): string =>
+  `${carpetaDe(sello, cadencia)}/manifiesto.json.enc`;
 
 /**
  * La marca de que la copia está entera. Se escribe la ÚLTIMA.
@@ -164,8 +180,8 @@ export const rutaDelManifiesto = (fechaIso: string, cadencia: Cadencia): string 
  * el mismo aspecto que una completa, y eso se descubre el día que la
  * necesitas, que es el peor día posible para descubrirlo.
  */
-export const rutaDeCompleta = (fechaIso: string, cadencia: Cadencia): string =>
-  `${carpetaDe(fechaIso, cadencia)}/COMPLETA`;
+export const rutaDeCompleta = (sello: string, cadencia: Cadencia): string =>
+  `${carpetaDe(sello, cadencia)}/COMPLETA`;
 
 /** Una fila por línea, que es lo que se lee sin cargarlo todo de golpe. */
 export const aNdjson = (filas: readonly unknown[]): string =>
@@ -188,6 +204,9 @@ export interface ResumenDeTabla {
 export interface Manifiesto {
   version: 1;
   fecha: string;
+  /** La carpeta de ESTA ejecución: `2026-12-23T0100`. Dos intentos del mismo
+   *  día tienen la misma `fecha` y distinto `sello`. */
+  sello: string;
   cadencia: Cadencia;
   /** Cuándo empezó y cuándo acabó, para ver si se está acercando al límite. */
   empezada: string;
