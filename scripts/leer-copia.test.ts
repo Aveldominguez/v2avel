@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { aCsv, opciones, rutaOriginal } from './leer-copia.ts';
+import { aCsv, opciones, rutaOriginal, paginasDeclaradas } from './leer-copia.ts';
 
 describe('los parámetros de la línea de órdenes', () => {
   it('coge los que llevan valor y los que no', () => {
@@ -74,5 +74,40 @@ describe('el CSV para abrir en Excel', () => {
 
   it('sin filas no inventa una cabecera', () => {
     expect(aCsv([])).toBe('');
+  });
+});
+
+
+describe('qué páginas forman una copia', () => {
+  it('las nombra el manifiesto, con cuatro cifras', () => {
+    expect(paginasDeclaradas(3)).toEqual([
+      '0000.ndjson.enc', '0001.ndjson.enc', '0002.ndjson.enc',
+    ]);
+  });
+
+  it('ninguna cuando la tabla no tiene filas', () => {
+    expect(paginasDeclaradas(0)).toEqual([]);
+  });
+
+  it('ordenan bien como texto pasada la página 9', () => {
+    /*
+     * Con cuatro cifras, ordenar alfabéticamente es ordenar por número. Sin
+     * ellas, «10» iría antes que «9» y las filas saldrían desordenadas al
+     * juntar las páginas. `flight_cpm_data` tiene 24.
+     */
+    const p = paginasDeclaradas(24);
+    expect([...p].sort()).toEqual(p);
+    expect(p[9]).toBe('0009.ndjson.enc');
+    expect(p[10]).toBe('0010.ndjson.enc');
+  });
+
+  it('detecta los restos de una ejecución anterior', () => {
+    // Una copia que antes tenía 8 páginas y ahora 4 deja 4 huérfanas. El
+    // lector las leía como datos buenos.
+    const declaradas = paginasDeclaradas(4);
+    const enDisco = paginasDeclaradas(8);
+    expect(enDisco.filter((f) => !declaradas.includes(f))).toEqual([
+      '0004.ndjson.enc', '0005.ndjson.enc', '0006.ndjson.enc', '0007.ndjson.enc',
+    ]);
   });
 });

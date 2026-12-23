@@ -78,6 +78,15 @@ function rutaOriginal(carpeta: string, relativa: string, forzada?: string): stri
   return `copias/${cadencia}/${fecha}/${relativa}`;
 }
 
+/**
+ * Los nombres de las páginas que una copia declara: 0000, 0001, … Van con
+ * cuatro cifras para que ordenen bien como texto, que es como las lista el
+ * cubo y como las devuelve `readdir`: sin ellas, «10» iría antes que «9» y
+ * las filas saldrían desordenadas al juntar las páginas.
+ */
+const paginasDeclaradas = (cuantas: number): string[] =>
+  Array.from({ length: cuantas }, (_, i) => `${String(i).padStart(4, '0')}.ndjson.enc`);
+
 const aCsv = (filas: Record<string, unknown>[]): string => {
   if (filas.length === 0) return '';
   // Todas las columnas que aparezcan en cualquier fila: en JSONB no todas las
@@ -159,13 +168,58 @@ async function main() {
     const salida = String(o.salida ?? './copia-abierta');
     await mkdir(salida, { recursive: true });
 
-    const paginas = (await readdir(join(carpeta, tabla))).filter((f) => f.endsWith('.enc')).sort();
-    if (paginas.length === 0) { console.error(`No hay páginas de «${tabla}» en esta copia.`); process.exit(1); }
+    /*
+     * Las páginas las dice el MANIFIESTO, no lo que haya en la carpeta.
+     *
+     * Antes esto hacía un `readdir` y se tragaba todos los `.enc` que
+     * encontrase. Si una copia se repite el mismo día y la tabla ha encogido
+     * —o cambia el tamaño de página—, la copia nueva pisa las primeras
+     * páginas y las ÚLTIMAS DE LA VIEJA SE QUEDAN AHÍ. El lector las leía
+     * como datos buenos: filas de otra ejecución mezcladas con las de esta,
+     * y la marca COMPLETA diciendo que todo estaba en orden.
+     *
+     * El manifiesto va cifrado y autenticado junto con su ruta, así que es la
+     * única fuente fiable de qué páginas forman esta copia.
+     */
+    const m = JSON.parse(new TextDecoder().decode(await abrir('manifiesto.json.enc')));
+    const dice = (m.tablas ?? []).find((x: { tabla: string }) => x.tabla === tabla);
+    if (!dice) {
+      console.error(
+        `El manifiesto de esta copia no menciona la tabla «${tabla}».\n` +
+        '    Mira qué tablas lleva con:  --manifiesto',
+      );
+      process.exit(1);
+    }
+    if (dice.paginas === 0) { console.error(`«${tabla}» no tiene filas en esta copia.`); process.exit(1); }
+
+    const paginas = paginasDeclaradas(dice.paginas);
+    const enDisco = (await readdir(join(carpeta, tabla))).filter((f) => f.endsWith('.enc')).sort();
+    const sobran = enDisco.filter((f) => !paginas.includes(f));
+    if (sobran.length) {
+      console.error(
+        `⚠️  La carpeta de «${tabla}» tiene ${sobran.length} página(s) que esta copia NO declara:\n` +
+        `    ${sobran.join(', ')}\n` +
+        '    Son restos de una ejecución anterior. Se IGNORAN: el manifiesto manda.',
+      );
+    }
 
     const lineas: string[] = [];
     for (const pagina of paginas) {
       const claro = await abrir(`${tabla}/${pagina}`);
       lineas.push(...new TextDecoder().decode(claro).split('\n').filter(Boolean));
+    }
+
+    /*
+     * Y se cuentan. Si no salen las que dice el manifiesto, algo falta o
+     * sobra y NO se escribe nada: más vale quedarse sin el volcado y
+     * enterarse, que trabajar sobre datos a medias creyéndolos completos.
+     */
+    if (lineas.length !== dice.filas) {
+      console.error(
+        `El manifiesto dice ${dice.filas} filas de «${tabla}» y se han leído ${lineas.length}.\n` +
+        '    La copia está dañada o incompleta. No se escribe nada.',
+      );
+      process.exit(1);
     }
 
     const destino = join(salida, `${tabla}.ndjson`);
@@ -200,4 +254,4 @@ if (meHanLlamado) {
   });
 }
 
-export { aCsv, opciones, rutaOriginal };
+export { aCsv, opciones, rutaOriginal, paginasDeclaradas };

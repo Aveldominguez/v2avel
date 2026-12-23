@@ -46,3 +46,20 @@ SUPABASE_URL = "https://imkvoywmakzwcjvrlrfx.supabase.co"
 # COPIAS_CLAVE cifra las copias. Guárdala también fuera de Cloudflare, en tu
 # gestor de contraseñas: si se pierde, las copias no se pueden abrir. Y no la
 # guardes en el cubo, que es dejar la llave puesta en la puerta.
+
+# Dos topes por ejecución, puestos a mano en vez de dejar los de por defecto.
+#
+# subrequests: cada consulta a Supabase y cada subida a R2 cuenta una. La
+#   copia necesita del orden de 60 y el plan de pago da 10.000 por defecto,
+#   así que 1.000 va holgadísimo y a la vez hace de freno: si algún día un
+#   fallo mete el volcado en un bucle, se para solo en vez de tirarse la noche
+#   dando vueltas. En el plan gratuito el tope son 50 CONSULTAS EXTERNAS (las
+#   subidas a R2 van por otro cupo de 1.000), y por eso la copia no cabía: es
+#   el motivo de haber pasado la cuenta a Workers de pago.
+#
+# cpu_ms: cifrar 37 MB consume CPU de verdad, y el volcado sólo va a crecer.
+#   Los 30 s de por defecto se quedarían cortos antes de lo que parece. El
+#   tiempo esperando a Supabase y a R2 NO cuenta aquí: sólo el trabajo real.
+[limits]
+subrequests = 1000
+cpu_ms = 300_000
