@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { rutasDeLaCopia, destinoPorDefecto, enTandas } from './bajar-copia.ts';
+import { rutaOriginal } from './leer-copia.ts';
 
 describe('qué se baja de una copia', () => {
   it('las páginas las dice el manifiesto, no una suposición', () => {
@@ -37,12 +38,19 @@ describe('qué se baja de una copia', () => {
 
 describe('dónde se deja', () => {
   it('el nombre por defecto dice qué copia es', () => {
-    expect(destinoPorDefecto('copias/diaria/2026-12-23T1900')).toBe('./copia-diaria-2026-12-23T1900');
-    expect(destinoPorDefecto('copias/mensual/2027-01-01T0300')).toBe('./copia-mensual-2027-01-01T0300');
+    expect(destinoPorDefecto('copias/diaria/2026-12-23T1900')).toBe('./copias-descargadas/diaria/2026-12-23T1900');
+    expect(destinoPorDefecto('copias/mensual/2027-01-01T0300')).toBe('./copias-descargadas/mensual/2027-01-01T0300');
+  });
+
+  it('el lector deduce de ahí la ruta con la que se cifró', () => {
+    // La ruta va atada al cifrado: si no coincide, la copia no se abre.
+    const carpeta = 'copias/diaria/2026-12-23T1900';
+    expect(rutaOriginal(destinoPorDefecto(carpeta), 'manifiesto.json.enc'))
+      .toBe(`${carpeta}/manifiesto.json.enc`);
   });
 
   it('da igual que la ruta lleve barra al final', () => {
-    expect(destinoPorDefecto('copias/semanal/2026-12-27T0200/')).toBe('./copia-semanal-2026-12-27T0200');
+    expect(destinoPorDefecto('copias/semanal/2026-12-27T0200/')).toBe('./copias-descargadas/semanal/2026-12-27T0200');
   });
 });
 

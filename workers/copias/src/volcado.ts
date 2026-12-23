@@ -196,7 +196,7 @@ export interface ResumenDeTabla {
    * Las que decía la base de datos que había, para poder cotejarlas. Queda a
    * `null` si el servidor no mandó el total. Si no cuadra con `filas`, la
    * copia falla: es la comprobación que faltaba el día que `flight_cpm_data`
-   * se copió a cero y la copia se dio por buena igualmente.
+   * se quedó en 1.000 filas y la copia se dio por buena igualmente.
    */
   esperadas: number | null;
 }

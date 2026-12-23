@@ -28,3 +28,7 @@ dist-ssr
 # Temporales de wrangler: código compilado del servidor de desarrollo.
 # Se regeneran en cada arranque y no pintan nada en git.
 .wrangler/
+
+# Copias de seguridad bajadas o abiertas: llevan datos de la plantilla.
+copias-descargadas/
+copia-abierta/

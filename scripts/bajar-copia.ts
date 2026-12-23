@@ -46,7 +46,8 @@ Descargador de copias de v2avel. No toca la base de datos: sólo baja ficheros.
   --carpeta <ruta>   La copia que quieres, tal cual está en el cubo:
                      copias/diaria/2026-12-23T1900
                      El nombre te lo da /estado del Worker, o el panel de R2.
-  --destino <ruta>   Dónde dejarla. Por defecto ./copia-<cadencia>-<sello>
+  --destino <ruta>   Dónde dejarla. Por defecto
+                     ./copias-descargadas/<cadencia>/<sello>
   --clave <base64>   NO la pases así: se queda en el historial del shell y la
                      ve cualquiera que haga «ps». Si no la pasas, se pregunta
                      por teclado sin enseñarla, que es lo suyo.
@@ -80,11 +81,17 @@ export const rutasDeLaCopia = (
   return rutas;
 };
 
-/** El nombre de carpeta por defecto, a partir de la ruta en el cubo:
- *  `copias/diaria/2026-12-23T1900` → `./copia-diaria-2026-12-23T1900` */
+/**
+ * Dónde se deja por defecto:
+ * `copias/diaria/2026-12-23T1900` → `./copias-descargadas/diaria/2026-12-23T1900`
+ *
+ * Conserva `<cadencia>/<sello>` como dos carpetas porque el lector deduce de
+ * ahí la ruta con la que se cifró; con otro nombre no la abre. Y
+ * `copias-descargadas/` está en .gitignore: lleva datos de la plantilla.
+ */
 export const destinoPorDefecto = (carpeta: string): string => {
   const trozos = carpeta.replace(/\/+$/, '').split('/');
-  return `./copia-${trozos.slice(-2).join('-')}`;
+  return `./copias-descargadas/${trozos.slice(-2).join('/')}`;
 };
 
 /** Reparte el trabajo en tandas, para no levantar 59 procesos de golpe. */

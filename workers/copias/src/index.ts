@@ -135,8 +135,8 @@ async function volcarTabla(
      * terminada cuando llegaban menos filas de las pedidas. Pero el servidor
      * tiene su propio tope por respuesta: pedir 5.000 y recibir menos NO
      * significa que se haya acabado, significa que te ha dado lo que ha
-     * querido. Resultado: `flight_cpm_data`, con 23.817 filas, se copió casi
-     * entera a cero y la copia se marcó COMPLETA igualmente. Una copia
+     * querido. Resultado: `flight_cpm_data`, con 23.817 filas, se quedó en las
+     * 1.000 primeras y la copia se marcó COMPLETA igualmente. Una copia
      * incompleta dada por buena es peor que no tener copia, porque se cuenta
      * con ella.
      */

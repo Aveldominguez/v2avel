@@ -273,7 +273,7 @@ describe('que la tabla se copie ENTERA, que es de lo que iba todo esto', () => {
      *
      * Se pedían 5.000 filas, PostgREST devolvía su tope, y el bucle entendía
      * «han venido menos de las pedidas, luego se acabó». `flight_cpm_data`,
-     * con 23.817 filas, se copió a cero y la copia se marcó COMPLETA.
+     * con 23.817 filas, se quedó en 1.000 y la copia se marcó COMPLETA.
      *
      * Aquí el servidor finge ese tope: pida lo que pida, da 1.000.
      */
