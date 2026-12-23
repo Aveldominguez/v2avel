@@ -65,15 +65,17 @@ export function cadenciaDe(cron: string): Cadencia {
 const hoy = (ahora = new Date()): string => ahora.toISOString().slice(0, 10);
 
 /**
- * Una página de una tabla.
+ * Una página de una tabla, y en la primera cuántas filas hay en total.
  *
- * `Prefer: count=none` a propósito: pedir el total en cada página obliga a
- * Postgres a contar la tabla entera una vez por página, y en `turnarounds`
- * eso es más caro que traer los datos.
+ * El total se pide SÓLO en la primera página, con `count=exact`, y viene en
+ * la cabecera `Content-Range` de la misma respuesta: no cuesta una consulta
+ * aparte. Sirve para comprobar al final que se ha copiado la tabla ENTERA.
+ * Pedirlo en cada página haría contar la tabla una vez por página, que en las
+ * grandes es más caro que traer los datos.
  */
 async function traerPagina(
-  env: Entorno, tabla: Tabla, desde: number,
-): Promise<unknown[]> {
+  env: Entorno, tabla: Tabla, desde: number, pedirTotal: boolean,
+): Promise<{ filas: unknown[]; total: number }> {
   const url = `${env.SUPABASE_URL}/rest/v1/${tabla.nombre}`
     + `?select=*&order=${encodeURIComponent(tabla.clave)}`
     + `&limit=${tabla.porPagina}&offset=${desde}`;
@@ -83,7 +85,7 @@ async function traerPagina(
       apikey: env.SUPABASE_SERVICE_ROLE,
       Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE}`,
       Accept: 'application/json',
-      Prefer: 'count=none',
+      Prefer: pedirTotal ? 'count=exact' : 'count=none',
     },
   });
   if (!r.ok) {
@@ -96,7 +98,11 @@ async function traerPagina(
   }
   const filas = await r.json();
   if (!Array.isArray(filas)) throw new Error(`${tabla.nombre}: la respuesta no es una lista`);
-  return filas;
+
+  // «0-999/23817» → 23817. Si no viene, queda NaN y no se comprueba nada.
+  const rango = r.headers.get('content-range') ?? '';
+  const total = pedirTotal ? Number(rango.split('/')[1]) : Number.NaN;
+  return { filas, total };
 }
 
 /** Vuelca una tabla entera, página a página, cifrando cada una antes de subir. */
@@ -107,9 +113,11 @@ async function volcarTabla(
   let pagina = 0;
   let filas = 0;
   let bytes = 0;
+  let total = Number.NaN;
 
   for (;;) {
-    const lote = await traerPagina(env, tabla, desde);
+    const { filas: lote, total: cuantas } = await traerPagina(env, tabla, desde, pagina === 0);
+    if (pagina === 0) total = cuantas;
     if (lote.length === 0) break;
 
     const ruta = rutaDePagina(fecha, cadencia, tabla.nombre, pagina);
@@ -119,13 +127,37 @@ async function volcarTabla(
     filas += lote.length;
     bytes += sobre.length;
     pagina += 1;
-    desde += tabla.porPagina;
+    /*
+     * Se avanza por las filas QUE HAN VENIDO, no por el tamaño de página que
+     * se pidió.
+     *
+     * La primera versión hacía lo segundo y, peor, daba la tabla por
+     * terminada cuando llegaban menos filas de las pedidas. Pero el servidor
+     * tiene su propio tope por respuesta: pedir 5.000 y recibir menos NO
+     * significa que se haya acabado, significa que te ha dado lo que ha
+     * querido. Resultado: `flight_cpm_data`, con 23.817 filas, se copió casi
+     * entera a cero y la copia se marcó COMPLETA igualmente. Una copia
+     * incompleta dada por buena es peor que no tener copia, porque se cuenta
+     * con ella.
+     */
+    desde += lote.length;
 
-    // Si vino menos de una página, era la última: una consulta de menos.
-    if (lote.length < tabla.porPagina) break;
+    if (Number.isFinite(total) && filas >= total) break;
   }
 
-  return { tabla: tabla.nombre, filas, paginas: pagina, bytes };
+  /*
+   * Y la red de seguridad: lo copiado tiene que cuadrar con lo que dijo la
+   * base de datos que había. Si no cuadra, la copia FALLA y no se escribe la
+   * marca COMPLETA. Más vale quedarse sin copia esta noche y enterarse, que
+   * tener treinta copias a medias dadas por buenas.
+   */
+  if (Number.isFinite(total) && filas !== total) {
+    throw new Error(
+      `${tabla.nombre}: la base de datos dice ${total} filas y se han copiado ${filas}`,
+    );
+  }
+
+  return { tabla: tabla.nombre, filas, paginas: pagina, bytes, esperadas: Number.isFinite(total) ? total : null };
 }
 
 /**
@@ -170,25 +202,36 @@ export async function hacerCopia(env: Entorno, cadencia: Cadencia, ahora = new D
 }
 
 export default {
-  async scheduled(evento: ScheduledController, env: Entorno, ctx: ExecutionContext) {
+  async scheduled(evento: ScheduledController, env: Entorno) {
     const cadencia = cadenciaDe(evento.cron);
     /*
-     * `waitUntil` para que el Worker no se dé por terminado con la copia a
-     * medias. Y el fallo se registra y NO se traga: si nadie se entera de que
-     * las copias llevan un mes fallando, no hay copias.
+     * Se ESPERA la copia, y no va en `ctx.waitUntil()`.
+     *
+     * Con `waitUntil` la primera versión respondía al instante y Cloudflare
+     * daba la invocación por terminada, así que cortaba la copia a media
+     * subida: «waitUntil() tasks did not complete within the allowed time
+     * after invocation end and have been cancelled». En un `scheduled` la
+     * vida de la ejecución va atada a la promesa que se devuelve; `waitUntil`
+     * es para seguir trabajando DESPUÉS de haber respondido, que es cosa de
+     * un handler HTTP.
+     *
+     * Esto no se veía en las pruebas ni en el despliegue: sólo se nota
+     * disparando una copia de verdad. Y lo único que habría dado la cara en
+     * producción es que la marca COMPLETA no aparecía nunca.
+     *
+     * El fallo se registra y se vuelve a lanzar, para que Cloudflare apunte
+     * la ejecución como fallida: si nadie se entera de que las copias llevan
+     * un mes sin salir, no hay copias.
      */
-    ctx.waitUntil(
-      hacerCopia(env, cadencia)
-        .then((m) => {
-          const filas = m.tablas.reduce((s, t) => s + t.filas, 0);
-          const mb = (m.tablas.reduce((s, t) => s + t.bytes, 0) / 1024 / 1024).toFixed(1);
-          console.log(`[copias] ${cadencia} ${m.fecha}: ${filas} filas, ${mb} MB, ${m.tablas.length} tablas`);
-        })
-        .catch((e) => {
-          console.error(`[copias] FALLÓ la copia ${cadencia}:`, e instanceof Error ? e.message : e);
-          throw e;
-        }),
-    );
+    try {
+      const m = await hacerCopia(env, cadencia);
+      const filas = m.tablas.reduce((s, t) => s + t.filas, 0);
+      const mb = (m.tablas.reduce((s, t) => s + t.bytes, 0) / 1024 / 1024).toFixed(1);
+      console.log(`[copias] ${cadencia} ${m.fecha}: ${filas} filas, ${mb} MB, ${m.tablas.length} tablas`);
+    } catch (e) {
+      console.error(`[copias] FALLÓ la copia ${cadencia}:`, e instanceof Error ? e.message : e);
+      throw e;
+    }
   },
 
   /**

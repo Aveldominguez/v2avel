@@ -25,7 +25,25 @@ export interface Tabla {
   clave: string;
   /** En qué copias entra. */
   en: readonly Cadencia[];
-  /** Cuántas filas por página. Las de JSONB gordo van de pocas en pocas. */
+  /**
+   * Cuántas filas por página.
+   *
+   * Hay dos límites tirando en direcciones contrarias y el tamaño sale de
+   * conciliarlos:
+   *
+   *  · La MEMORIA del Worker, 128 MB. Una página entra en memoria y además se
+   *    cifra, así que ocupa el doble un instante. Las filas con JSONB gordo
+   *    obligan a páginas cortas.
+   *  · Las PETICIONES EXTERNAS, 50 por ejecución en el plan gratuito (las
+   *    subidas a R2 no cuentan ahí: son servicio interno de Cloudflare y van
+   *    por otro cupo de 1.000). Cada página es una consulta a Supabase, así
+   *    que páginas cortas de más revientan la copia entera.
+   *
+   * La primera versión puso 1.000 en todo sin mirar el tamaño real de cada
+   * fila. `flight_cpm_data` tiene 23.781 filas: 24 páginas, 24 consultas ella
+   * sola, y la copia moría con «Too many subrequests». Los números de abajo
+   * salen de dividir el tamaño medido de cada tabla entre sus filas.
+   */
   porPagina: number;
 }
 
@@ -44,7 +62,7 @@ export const TABLAS: readonly Tabla[] = [
    * 60 campos). De 200 en 200: a 500 se junta medio volcado en memoria y el
    * Worker tiene 128 MB contados.
    */
-  { nombre: 'turnarounds', clave: 'id', en: TODAS, porPagina: 200 },
+  { nombre: 'turnarounds', clave: 'id', en: TODAS, porPagina: 400 },
 
   /*
    * 150 MB, el 70% de toda la base de datos, y SÓLO en la copia mensual.
@@ -59,9 +77,9 @@ export const TABLAS: readonly Tabla[] = [
    * ARION, si un día ARION deja de servir esa ventana no habría forma de
    * saber qué vuelos había. Doce fotos al año es un precio razonable por eso.
    */
-  { nombre: 'scheduled_flights', clave: 'id', en: SOLO_MENSUAL, porPagina: 500 },
+  { nombre: 'scheduled_flights', clave: 'id', en: SOLO_MENSUAL, porPagina: 1000 },
 
-  { nombre: 'flight_cpm_data', clave: 'id', en: TODAS, porPagina: 1000 },
+  { nombre: 'flight_cpm_data', clave: 'id', en: TODAS, porPagina: 5000 },
   { nombre: 'ac_load_sheet_data', clave: 'id', en: TODAS, porPagina: 1000 },
   { nombre: 'ac_bulk_data', clave: 'id', en: TODAS, porPagina: 1000 },
 
@@ -75,7 +93,7 @@ export const TABLAS: readonly Tabla[] = [
 
   // Equipos.
   { nombre: 'equipment_state', clave: 'unit_id', en: TODAS, porPagina: 1000 },
-  { nombre: 'equipment_activity_log', clave: 'id', en: TODAS, porPagina: 1000 },
+  { nombre: 'equipment_activity_log', clave: 'id', en: TODAS, porPagina: 5000 },
   { nombre: 'equipment_review_sessions', clave: 'id', en: TODAS, porPagina: 1000 },
   { nombre: 'equipment_review_checks', clave: 'session_id,unit_id', en: TODAS, porPagina: 1000 },
 
@@ -158,6 +176,13 @@ export interface ResumenDeTabla {
   filas: number;
   paginas: number;
   bytes: number;
+  /**
+   * Las que decía la base de datos que había, para poder cotejarlas. Queda a
+   * `null` si el servidor no mandó el total. Si no cuadra con `filas`, la
+   * copia falla: es la comprobación que faltaba el día que `flight_cpm_data`
+   * se copió a cero y la copia se dio por buena igualmente.
+   */
+  esperadas: number | null;
 }
 
 export interface Manifiesto {

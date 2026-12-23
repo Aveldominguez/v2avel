@@ -20,25 +20,40 @@ const cuboFalso = () => {
  * Supabase de mentira. Devuelve `filas` filas de la tabla que se le pida,
  * paginando como lo hace PostgREST.
  */
-const supabaseFalso = (filasPorTabla: Record<string, number>, fallaEn?: string) => {
-  const peticiones: string[] = [];
-  const fn = vi.fn(async (url: string) => {
-    peticiones.push(url);
-    const tabla = new URL(url).pathname.split('/').pop()!;
-    if (tabla === fallaEn) {
-      return new Response('permission denied', { status: 403 });
-    }
-    const total = filasPorTabla[tabla] ?? 0;
+const supabaseFalso = (
+  filasPorTabla: Record<string, number>,
+  opciones: {
+    fallaEn?: string;
+    /** Tope de filas por respuesta del servidor, pida lo que pida el cliente.
+     *  PostgREST tiene el suyo, y ahí estuvo el fallo. */
+    tope?: number;
+    /** Para fingir que el total que declara la base de datos no cuadra. */
+    totalDeclarado?: Record<string, number>;
+  } = {},
+) => {
+  const peticiones: { url: string; prefer: string | null }[] = [];
+  const fn = vi.fn(async (url: string, init?: RequestInit) => {
+    const prefer = new Headers(init?.headers).get('prefer');
+    peticiones.push({ url, prefer });
     const u = new URL(url);
-    const limite = Number(u.searchParams.get('limit'));
+    const tabla = u.pathname.split('/').pop()!;
+    if (tabla === opciones.fallaEn) return new Response('permission denied', { status: 403 });
+
+    const total = filasPorTabla[tabla] ?? 0;
+    const pedidas = Number(u.searchParams.get('limit'));
     const desde = Number(u.searchParams.get('offset'));
+    const limite = opciones.tope ? Math.min(pedidas, opciones.tope) : pedidas;
     const cuantas = Math.max(0, Math.min(limite, total - desde));
     const filas = Array.from({ length: cuantas }, (_, i) => ({ id: `${tabla}-${desde + i}` }));
-    return new Response(JSON.stringify(filas), {
-      status: 200, headers: { 'content-type': 'application/json' },
-    });
+
+    const cabeceras: Record<string, string> = { 'content-type': 'application/json' };
+    if (prefer === 'count=exact') {
+      const declarado = opciones.totalDeclarado?.[tabla] ?? total;
+      cabeceras['content-range'] = `${desde}-${desde + Math.max(0, cuantas - 1)}/${declarado}`;
+    }
+    return new Response(JSON.stringify(filas), { status: 200, headers: cabeceras });
   });
-  return { fn, peticiones };
+  return { fn, peticiones, urls: () => peticiones.map((p) => p.url) };
 };
 
 const entorno = (cubo: ReturnType<typeof cuboFalso>, clave = CLAVE) => ({
@@ -112,7 +127,7 @@ describe('una copia entera', () => {
      * descubre el día que hace falta restaurar.
      */
     const cubo = cuboFalso();
-    const { fn } = supabaseFalso({ turnarounds: 3 }, 'profiles');
+    const { fn } = supabaseFalso({ turnarounds: 3 }, { fallaEn: 'profiles' });
     vi.stubGlobal('fetch', fn);
 
     await expect(hacerCopia(entorno(cubo), 'diaria')).rejects.toThrow(/profiles: 403/);
@@ -123,7 +138,7 @@ describe('una copia entera', () => {
     // Media copia sirve de algo el día malo. Y el cubo debe estar bloqueado
     // contra borrados, así que intentar limpiar fallaría igualmente.
     const cubo = cuboFalso();
-    const { fn } = supabaseFalso({ turnarounds: 3 }, 'profiles');
+    const { fn } = supabaseFalso({ turnarounds: 3 }, { fallaEn: 'profiles' });
     vi.stubGlobal('fetch', fn);
 
     await expect(hacerCopia(entorno(cubo), 'diaria')).rejects.toThrow();
@@ -158,16 +173,54 @@ describe('una copia entera', () => {
   });
 });
 
+describe('el reloj espera a que la copia termine', () => {
+  it('cuando scheduled() vuelve, la copia ya está entera', async () => {
+    /*
+     * La primera versión metía la copia en `ctx.waitUntil()` y devolvía al
+     * instante. Cloudflare daba la invocación por terminada y CORTABA la
+     * copia a media subida. No lo vio ninguna prueba ni el despliegue: sólo
+     * se vio disparando una copia de verdad, y lo único que habría dado la
+     * cara en producción es que la marca COMPLETA no aparecía jamás.
+     *
+     * Por eso esto comprueba lo único que importa: que al volver de
+     * scheduled() el trabajo ESTÁ HECHO, no encargado.
+     */
+    const cubo = cuboFalso();
+    vi.stubGlobal('fetch', supabaseFalso({ turnarounds: 3 }).fn);
+    const ctx = { waitUntil: vi.fn(), passThroughOnException: vi.fn() };
+
+    await worker.scheduled(
+      { cron: '0 1 * * *' } as never,
+      entorno(cubo) as never,
+      ctx as never,
+    );
+
+    expect([...cubo.objetos.keys()].some((k) => k.endsWith('/COMPLETA'))).toBe(true);
+    // Y no se ha delegado en waitUntil, que es lo que lo rompía.
+    expect(ctx.waitUntil).not.toHaveBeenCalled();
+  });
+
+  it('si la copia falla, scheduled() lo lanza para que Cloudflare lo apunte', async () => {
+    // Unas copias que fallan en silencio son peor que ninguna.
+    const cubo = cuboFalso();
+    vi.stubGlobal('fetch', supabaseFalso({ turnarounds: 1 }, { fallaEn: 'profiles' }).fn);
+
+    await expect(
+      worker.scheduled({ cron: '0 1 * * *' } as never, entorno(cubo) as never, {} as never),
+    ).rejects.toThrow(/profiles: 403/);
+  });
+});
+
 describe('la paginación', () => {
   it('trae todas las filas aunque no quepan en una página', async () => {
     const cubo = cuboFalso();
-    // 450 filas con páginas de 200: 200 + 200 + 50.
-    const { fn } = supabaseFalso({ turnarounds: 450 });
+    // 900 filas con páginas de 400: 400 + 400 + 100.
+    const { fn } = supabaseFalso({ turnarounds: 900 });
     vi.stubGlobal('fetch', fn);
 
     const m = await hacerCopia(entorno(cubo), 'diaria', new Date('2026-12-23T01:00:00Z'));
     const resumen = m.tablas.find((t) => t.tabla === 'turnarounds')!;
-    expect(resumen.filas).toBe(450);
+    expect(resumen.filas).toBe(900);
     expect(resumen.paginas).toBe(3);
   });
 
@@ -185,31 +238,110 @@ describe('la paginación', () => {
     // Con 200 filas exactas hay que preguntar otra vez: no se sabe que
     // acabó. Con 150 no, y esa consulta ahorrada se nota en 29 tablas.
     const cubo = cuboFalso();
-    const { fn, peticiones } = supabaseFalso({ turnarounds: 150 });
+    const { fn, urls } = supabaseFalso({ turnarounds: 150 });
     vi.stubGlobal('fetch', fn);
 
     await hacerCopia(entorno(cubo), 'diaria');
-    expect(peticiones.filter((u) => u.includes('/turnarounds'))).toHaveLength(1);
+    expect(urls().filter((u) => u.includes('/turnarounds'))).toHaveLength(1);
   });
 
   it('cada tabla se pide ordenada por su clave', async () => {
     const cubo = cuboFalso();
-    const { fn, peticiones } = supabaseFalso({ catalog_airlines: 1, equipment_state: 1 });
+    const { fn, urls } = supabaseFalso({ catalog_airlines: 1, equipment_state: 1 });
     vi.stubGlobal('fetch', fn);
 
     await hacerCopia(entorno(cubo), 'diaria');
-    expect(peticiones.find((u) => u.includes('/catalog_airlines'))).toContain('order=code');
-    expect(peticiones.find((u) => u.includes('/equipment_state'))).toContain('order=unit_id');
+    expect(urls().find((u) => u.includes('/catalog_airlines'))).toContain('order=code');
+    expect(urls().find((u) => u.includes('/equipment_state'))).toContain('order=unit_id');
   });
 
   it('la clave compuesta va con su coma escapada', async () => {
     const cubo = cuboFalso();
-    const { fn, peticiones } = supabaseFalso({ equipment_review_checks: 1 });
+    const { fn, urls } = supabaseFalso({ equipment_review_checks: 1 });
     vi.stubGlobal('fetch', fn);
 
     await hacerCopia(entorno(cubo), 'diaria');
-    expect(peticiones.find((u) => u.includes('/equipment_review_checks')))
+    expect(urls().find((u) => u.includes('/equipment_review_checks')))
       .toContain('order=session_id%2Cunit_id');
+  });
+});
+
+describe('que la tabla se copie ENTERA, que es de lo que iba todo esto', () => {
+  it('si el servidor devuelve menos filas de las pedidas, NO se da por terminada', async () => {
+    /*
+     * Este es el fallo que casi cuela una copia incompleta como buena.
+     *
+     * Se pedían 5.000 filas, PostgREST devolvía su tope, y el bucle entendía
+     * «han venido menos de las pedidas, luego se acabó». `flight_cpm_data`,
+     * con 23.817 filas, se copió a cero y la copia se marcó COMPLETA.
+     *
+     * Aquí el servidor finge ese tope: pida lo que pida, da 1.000.
+     */
+    const cubo = cuboFalso();
+    const { fn } = supabaseFalso({ flight_cpm_data: 23817 }, { tope: 1000 });
+    vi.stubGlobal('fetch', fn);
+
+    const m = await hacerCopia(entorno(cubo), 'diaria', new Date('2026-12-23T01:00:00Z'));
+    const r = m.tablas.find((x) => x.tabla === 'flight_cpm_data')!;
+    expect(r.filas).toBe(23817);
+    expect(r.paginas).toBe(24);
+  });
+
+  it('se avanza por las filas que vienen, no por las que se piden', async () => {
+    // Si se avanzara por el tamaño pedido, con un tope del servidor se
+    // saltarían filas entre página y página sin que nadie lo notase.
+    const cubo = cuboFalso();
+    const { fn } = supabaseFalso({ turnarounds: 1000 }, { tope: 300 });
+    vi.stubGlobal('fetch', fn);
+
+    await hacerCopia(entorno(cubo), 'diaria', new Date('2026-12-23T01:00:00Z'));
+    const ruta = 'copias/diaria/2026-12-23/turnarounds/0001.ndjson.enc';
+    const claro = await descifrar(await claveDesdeBase64(CLAVE), cubo.objetos.get(ruta)!, ruta);
+    // La segunda página tiene que empezar justo donde acabó la primera.
+    expect(JSON.parse(new TextDecoder().decode(claro).split('\n')[0]))
+      .toEqual({ id: 'turnarounds-300' });
+  });
+
+  it('si lo copiado no cuadra con lo que dice la base de datos, la copia FALLA', async () => {
+    /*
+     * La red de seguridad. Más vale quedarse sin copia esta noche y
+     * enterarse, que tener treinta copias a medias dadas por buenas.
+     */
+    const cubo = cuboFalso();
+    const { fn } = supabaseFalso(
+      { turnarounds: 10 },
+      { totalDeclarado: { turnarounds: 999 } },
+    );
+    vi.stubGlobal('fetch', fn);
+
+    await expect(hacerCopia(entorno(cubo), 'diaria')).rejects
+      .toThrow(/turnarounds: la base de datos dice 999 filas y se han copiado 10/);
+    expect([...cubo.objetos.keys()].some((k) => k.endsWith('/COMPLETA'))).toBe(false);
+  });
+
+  it('el total se pide una sola vez por tabla, en la primera página', async () => {
+    // Pedirlo en cada página hace contar la tabla entera una vez por página.
+    const cubo = cuboFalso();
+    const { fn, peticiones } = supabaseFalso({ turnarounds: 1000 }, { tope: 300 });
+    vi.stubGlobal('fetch', fn);
+
+    await hacerCopia(entorno(cubo), 'diaria');
+    const deTurnarounds = peticiones.filter((p) => p.url.includes('/turnarounds'));
+    expect(deTurnarounds.filter((p) => p.prefer === 'count=exact')).toHaveLength(1);
+    expect(deTurnarounds[0].prefer).toBe('count=exact');
+  });
+
+  it('si el servidor no manda el total, no se inventa una comprobación', async () => {
+    // Sin `Content-Range` no hay nada que cotejar: se copia y punto, en vez
+    // de fallar por una comprobación que no se puede hacer.
+    const cubo = cuboFalso();
+    const fn = vi.fn(async () => new Response('[]', {
+      status: 200, headers: { 'content-type': 'application/json' },
+    }));
+    vi.stubGlobal('fetch', fn);
+
+    const m = await hacerCopia(entorno(cubo), 'diaria');
+    expect(m.tablas.every((x) => x.esperadas === null)).toBe(true);
   });
 });
 

@@ -38,13 +38,35 @@ describe('el catálogo de tablas', () => {
   it('las páginas tienen un tamaño razonable', () => {
     for (const t of TABLAS) {
       expect(t.porPagina).toBeGreaterThan(0);
-      expect(t.porPagina).toBeLessThanOrEqual(1000);
+      expect(t.porPagina).toBeLessThanOrEqual(5000);
     }
   });
 
-  it('la tabla del JSONB gordo va de pocas en pocas', () => {
-    // 128 MB tiene el Worker. `turnarounds` lleva ~60 campos por fila.
-    expect(TABLAS.find((t) => t.nombre === 'turnarounds')?.porPagina).toBeLessThanOrEqual(200);
+  it('la tabla del JSONB gordo va de pocas en pocas, por la memoria', () => {
+    // ~29 KB por fila. A 400 son 11,6 MB por página, y cifrar la duplica un
+    // instante. El Worker tiene 128 MB.
+    expect(TABLAS.find((t) => t.nombre === 'turnarounds')?.porPagina).toBeLessThanOrEqual(400);
+  });
+
+  it('ninguna copia se pasa del tope de consultas a Supabase', () => {
+    /*
+     * 50 peticiones externas por ejecución en el plan gratuito. Cada página
+     * es una consulta. Con 1.000 en todas las tablas, `flight_cpm_data`
+     * gastaba 24 ella sola y la copia moría entera con «Too many
+     * subrequests»: no se vio hasta dispararla de verdad.
+     *
+     * Las filas son las medidas en producción el 23/12/2026. Si una tabla
+     * crece mucho, esta prueba avisa antes de que lo haga la copia.
+     */
+    const filas: Record<string, number> = {
+      turnarounds: 1595, scheduled_flights: 9660, flight_cpm_data: 23781,
+      equipment_activity_log: 1986, ac_load_sheet_data: 385, escala_meteo: 314,
+    };
+    for (const cadencia of ['diaria', 'semanal', 'mensual'] as const) {
+      const consultas = tablasDe(cadencia)
+        .reduce((s, t) => s + Math.max(1, Math.ceil((filas[t.nombre] ?? 1) / t.porPagina)), 0);
+      expect(consultas, `la copia ${cadencia} hace ${consultas} consultas`).toBeLessThan(50);
+    }
   });
 });
 
