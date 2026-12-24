@@ -97,8 +97,19 @@ describe('los tiempos de escala coinciden con la hoja de la oficina', () => {
  * Todos estaban ANTES por debajo de su propia escala más rápida jamás
  * registrada, o sea que la salida estimada iba siempre optimista.
  */
+/*
+ * CORRECCIÓN del 24/12/2026: el método tiene un agujero. Lo que ARION programa
+ * es un HORARIO, y puede llevar holgura de temporada: Croatia va a 90 en
+ * invierno e iba a 40-60 en otoño, con el mismo vuelo. Una sola temporada no
+ * demuestra nada. Regla: nunca por encima de la escala más rápida que esa
+ * compañía ha hecho de verdad, redondeada a la baja a múltiplo de 5.
+ *
+ * Por eso siguen en 45 WestJet (ARION 80, una sola escala medida), SkyUp
+ * (ARION 60, real 51) y A Jet 737-800 (ARION 60, real 48), y Air Est en 60
+ * (ARION 180): quedarse corto no hace daño, porque manda la hora prevista.
+ */
 const PROVISIONALES: Array<[string, string, number, string]> = [
-  ['CROATIA',    'A220-300', 85, 'ARION 90 ×6, todas exactas; la más rápida real, 62'],
+  ['CROATIA',    'A220-300', 60, 'la más rápida real, 62; los 90 de ARION son holgura del horario de invierno'],
   ['SKYEXPRESS', 'A320',     55, 'ARION 60 ×8, todas exactas; mediana real 61'],
   ['A_JET',      '737_MAX',  60, 'ARION 60 ×4; la más rápida real, 60 clavados'],
   ['NILE_AIR',   'A320',     50, 'ARION 50 ×2; la más rápida real, 57'],

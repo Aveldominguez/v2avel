@@ -83,8 +83,16 @@ export const AIRCRAFT_MODELS: Record<string, AircraftModelConfig[]> = {
     { model: 'A321', label: 'A321', turnaroundMinutes: 45 },
   ],
   CROATIA: [
-    // ARION la programa a 90, seis escalas y las seis exactas.
-    { model: 'A220-300', label: 'A220-300', turnaroundMinutes: 85 },
+    /*
+     * 60, y NO 85 como estuvo del 12 al 24/12/2026.
+     *
+     * El 85 salió de que ARION la programa a 90, pero eso es sólo el horario
+     * de invierno: hasta el 24/10 el mismo OU372 iba a 40, 50 y 60. Los 90 son
+     * holgura del horario, no lo que tarda el avión, que ha llegado a salir en
+     * 62. Y pasarse es lo peligroso: el 09/11 calzó a las 11:51 y se fue a las
+     * 12:59, y con 85 la app habría esperado la salida a las 13:16.
+     */
+    { model: 'A220-300', label: 'A220-300', turnaroundMinutes: 60 },
   ],
   AIR_EST: [
     { model: '340F', label: 'SAAB 340F', turnaroundMinutes: 60 },

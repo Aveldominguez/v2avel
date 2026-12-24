@@ -838,7 +838,9 @@ export const AIRLINE_PREFIXES: Record<string, string> = {
   AEGEAN: 'A',
   PEGASUS: 'PC',
   SKYEXPRESS: 'GQ',
-  SKYUP: 'PQ',
+  // U5, comprobado en ARION: sus 14 vuelos son U5407/U5408, ninguno PQ. En
+  // producción manda el catálogo, que tiene puesto «U» y también los reconoce.
+  SKYUP: 'U5',
   AMAZON: 'ABR',
   A_JET: 'VF',
   ALBASTAR: 'AP',

@@ -505,6 +505,20 @@ export const AEGEAN_A321_COMPARTMENTS: CompartmentDefinition[] = [
     compartmentName: 'COMPARTIMIENTO 1 FWD',
     holds: [
       { id: createHoldId('AEGEAN', 'a321-11'), label: 'Bodega 11 🚪' },
+    ],
+  },
+  /*
+   * La 21 estaba metida en el compartimiento 1, y la hoja de Control de Rampa
+   * agrupa por compartimiento: su carga salía impresa en BOD-1. Los LDM de
+   * ARION lo dejan claro, 125 de 137 A321 de Aegean traen kilos en «.2/».
+   *
+   * El identificador de la bodega NO cambia: lo ya escrito sigue en su sitio.
+   */
+  {
+    id: 'aegean-a321-comp2',
+    airline: 'AEGEAN',
+    compartmentName: 'COMPARTIMIENTO 2',
+    holds: [
       { id: createHoldId('AEGEAN', 'a321-21'), label: 'Bodega 21' },
     ],
   },
@@ -1080,10 +1094,21 @@ export const NILE_AIR_A321_COMPARTMENTS: CompartmentDefinition[] = [
       { id: createHoldId('NILE_AIR', 'a321-12'), label: 'Bodega 12' },
     ],
   },
+  // Copiado de Wizz cuando a Wizz también le faltaba el 2.
+  {
+    id: 'nileair-a321-comp2',
+    airline: 'NILE_AIR',
+    compartmentName: 'COMPARTIMIENTO 2',
+    holds: [
+      { id: createHoldId('NILE_AIR', 'a321-21'), label: 'Bodega 21' },
+      { id: createHoldId('NILE_AIR', 'a321-22'), label: 'Bodega 22' },
+      { id: createHoldId('NILE_AIR', 'a321-23'), label: 'Bodega 23' },
+    ],
+  },
   {
     id: 'nileair-a321-comp3',
     airline: 'NILE_AIR',
-    compartmentName: 'COMPARTIMIENTO 3 AFT (hasta 90 maletas)',
+    compartmentName: 'COMPARTIMIENTO 3 AFT',
     holds: [
       { id: createHoldId('NILE_AIR', 'a321-31'), label: 'Bodega 31' },
       { id: createHoldId('NILE_AIR', 'a321-32'), label: 'Bodega 32' },
@@ -1093,7 +1118,7 @@ export const NILE_AIR_A321_COMPARTMENTS: CompartmentDefinition[] = [
   {
     id: 'nileair-a321-comp4',
     airline: 'NILE_AIR',
-    compartmentName: 'COMPARTIMIENTO 4 (Resto aquí)',
+    compartmentName: 'COMPARTIMIENTO 4',
     holds: [
       { id: createHoldId('NILE_AIR', 'a321-41'), label: 'Bodega 41 🚪' },
       { id: createHoldId('NILE_AIR', 'a321-42'), label: 'Bodega 42' },
@@ -1182,6 +1207,13 @@ export const SIN_MARCA_A321_COMPARTMENTS: CompartmentDefinition[] = [
     holds: [
       { id: createHoldId('SIN_MARCA', 'a321-11'), label: 'Bodega 11 🚪' },
       { id: createHoldId('SIN_MARCA', 'a321-12'), label: 'Bodega 12' },
+    ],
+  },
+  { id: 'sinmarca-a321-comp2', airline: 'SIN_MARCA', compartmentName: 'COMPARTIMIENTO 2',
+    holds: [
+      { id: createHoldId('SIN_MARCA', 'a321-21'), label: 'Bodega 21' },
+      { id: createHoldId('SIN_MARCA', 'a321-22'), label: 'Bodega 22' },
+      { id: createHoldId('SIN_MARCA', 'a321-23'), label: 'Bodega 23' },
     ],
   },
   { id: 'sinmarca-a321-comp3', airline: 'SIN_MARCA', compartmentName: 'COMPARTIMIENTO 3 AFT',
@@ -1360,6 +1392,17 @@ export const PEGASUS_A321_COMPARTMENTS: CompartmentDefinition[] = [
     id: 'pegasus-a321-comp1', airline: 'PEGASUS', compartmentName: 'COMPARTIMIENTO 1 FWD',
     holds: [
       { id: createHoldId('PEGASUS', 'a321-11'), label: 'Bodega 1 🚪' },
+    ],
+  },
+  /*
+   * Mismo caso que Aegean: la Bodega 2 iba dentro del compartimiento 1 y en
+   * la hoja de Control de Rampa salía en BOD-1. En ARION, 141 de 154 LDM de
+   * sus A321 traen kilos en el 2. El identificador se queda como estaba
+   * («a321-12», aunque sea la 2) porque hay escalas guardadas con él.
+   */
+  {
+    id: 'pegasus-a321-comp2', airline: 'PEGASUS', compartmentName: 'COMPARTIMIENTO 2',
+    holds: [
       { id: createHoldId('PEGASUS', 'a321-12'), label: 'Bodega 2' },
     ],
   },
