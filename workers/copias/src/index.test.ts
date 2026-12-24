@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import worker, { cadenciaDe, hacerCopia } from './index.ts';
 import { claveDesdeBase64, descifrar } from './cifrado.ts';
-import { tablasDe } from './volcado.ts';
+import { TABLAS, tablasDe } from './volcado.ts';
 
 const CLAVE = 'bfQ0mXh8kZ2pL5vR7tY9cA1dE3gJ6nM4qS8wU0xB2zI=';
 
@@ -18,7 +18,7 @@ const cuboFalso = () => {
 
 /**
  * Supabase de mentira. Devuelve `filas` filas de la tabla que se le pida,
- * paginando como lo hace PostgREST.
+ * paginando como lo hace PostgREST: «lo que va después de esta fila».
  */
 const supabaseFalso = (
   filasPorTabla: Record<string, number>,
@@ -29,22 +29,31 @@ const supabaseFalso = (
     tope?: number;
     /** Para fingir que el total que declara la base de datos no cuadra. */
     totalDeclarado?: Record<string, number>;
+    /** Se llama antes de contestar, para tocar la tabla a mitad de copia. */
+    antesDe?: (tabla: string, numero: number) => void;
   } = {},
 ) => {
   const peticiones: { url: string; prefer: string | null }[] = [];
+  const porTabla: Record<string, number> = {};
   const fn = vi.fn(async (url: string, init?: RequestInit) => {
     const prefer = new Headers(init?.headers).get('prefer');
     peticiones.push({ url, prefer });
     const u = new URL(url);
     const tabla = u.pathname.split('/').pop()!;
+    porTabla[tabla] = (porTabla[tabla] ?? 0) + 1;
+    opciones.antesDe?.(tabla, porTabla[tabla]);
     if (tabla === opciones.fallaEn) return new Response('permission denied', { status: 403 });
 
     const total = filasPorTabla[tabla] ?? 0;
     const pedidas = Number(u.searchParams.get('limit'));
-    const desde = Number(u.searchParams.get('offset'));
+    // El número de la última fila que ya se tiene, sacado del propio filtro.
+    const columnas = TABLAS.find((t) => t.nombre === tabla)!.clave.split(',');
+    const filtro = u.searchParams.get(columnas[0]) ?? u.searchParams.get('or');
+    const desde = filtro ? Number(/-(\d+)"?\)*$/.exec(filtro)![1]) + 1 : 0;
     const limite = opciones.tope ? Math.min(pedidas, opciones.tope) : pedidas;
     const cuantas = Math.max(0, Math.min(limite, total - desde));
-    const filas = Array.from({ length: cuantas }, (_, i) => ({ id: `${tabla}-${desde + i}` }));
+    const filas = Array.from({ length: cuantas }, (_, i) => (
+      Object.fromEntries(columnas.map((c) => [c, `${tabla}-${desde + i}`]))));
 
     const cabeceras: Record<string, string> = { 'content-type': 'application/json' };
     if (prefer === 'count=exact') {
@@ -234,9 +243,9 @@ describe('la paginación', () => {
     expect([...cubo.objetos.keys()].some((k) => k.endsWith('/COMPLETA'))).toBe(true);
   });
 
-  it('si la última página viene justa no pide una de más', async () => {
-    // Con 200 filas exactas hay que preguntar otra vez: no se sabe que
-    // acabó. Con 150 no, y esa consulta ahorrada se nota en 29 tablas.
+  it('una tabla que cabe en una página se pide una sola vez', async () => {
+    // Si la primera página ya trae el total no se pregunta «¿hay más?», y esa
+    // consulta ahorrada se nota en 28 tablas.
     const cubo = cuboFalso();
     const { fn, urls } = supabaseFalso({ turnarounds: 150 });
     vi.stubGlobal('fetch', fn);
@@ -342,6 +351,89 @@ describe('que la tabla se copie ENTERA, que es de lo que iba todo esto', () => {
 
     const m = await hacerCopia(entorno(cubo), 'diaria');
     expect(m.tablas.every((x) => x.esperadas === null)).toBe(true);
+  });
+});
+
+describe('la app sigue viva mientras se copia', () => {
+  const turnaroundsDe = async (cubo: ReturnType<typeof cuboFalso>) => {
+    const clave = await claveDesdeBase64(CLAVE);
+    const ids: string[] = [];
+    for (const [ruta, sobre] of cubo.objetos) {
+      if (!ruta.includes('/turnarounds/')) continue;
+      const claro = new TextDecoder().decode(await descifrar(clave, sobre, ruta));
+      ids.push(...claro.trim().split('\n').map((l) => JSON.parse(l).id));
+    }
+    return ids;
+  };
+
+  it('si entra una fila a mitad de copia, la copia sale y no repite ninguna', async () => {
+    const cubo = cuboFalso();
+    const filas = { turnarounds: 900 };
+    const { fn } = supabaseFalso(filas, {
+      antesDe: (t, n) => { if (t === 'turnarounds' && n === 2) filas.turnarounds = 901; },
+    });
+    vi.stubGlobal('fetch', fn);
+
+    await hacerCopia(entorno(cubo), 'diaria');
+    const ids = await turnaroundsDe(cubo);
+    expect(ids).toHaveLength(901);
+    expect(new Set(ids).size).toBe(901);
+  });
+
+  it('se pide lo que va detrás de la última fila, nunca por posición', async () => {
+    // Por posición, una fila nueva corre a las demás un sitio: una se copia
+    // dos veces y otra ninguna, y la cuenta puede hasta cuadrar.
+    const cubo = cuboFalso();
+    const { fn, urls } = supabaseFalso({ turnarounds: 900 });
+    vi.stubGlobal('fetch', fn);
+
+    await hacerCopia(entorno(cubo), 'diaria');
+    expect(urls().some((u) => u.includes('offset='))).toBe(false);
+    expect(urls().filter((u) => u.includes('/turnarounds'))[1]).toContain('id=gt.turnarounds-399');
+  });
+});
+
+describe('un corte pasajero no cuesta la copia de la noche', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const conCortes = (respuestas: (() => Response | never)[]) => {
+    const { fn: buena } = supabaseFalso({ turnarounds: 3 });
+    const fn = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('/turnarounds')) {
+        const corte = respuestas.shift();
+        if (corte) return corte();
+      }
+      return buena(url, init);
+    });
+    vi.stubGlobal('fetch', fn);
+    return fn;
+  };
+
+  it('un 503 y un corte de red se reintentan, y la copia sale entera', async () => {
+    const cubo = cuboFalso();
+    conCortes([
+      () => new Response('ocupado', { status: 503 }),
+      () => { throw new TypeError('se cortó la red'); },
+    ]);
+    const copia = hacerCopia(entorno(cubo), 'diaria');
+    await vi.runAllTimersAsync();
+    expect((await copia).tablas.find((t) => t.tabla === 'turnarounds')!.filas).toBe(3);
+  });
+
+  it('si no se recupera, falla diciendo por qué', async () => {
+    const cubo = cuboFalso();
+    conCortes(Array.from({ length: 9 }, () => () => new Response('caída', { status: 500 })));
+    const copia = expect(hacerCopia(entorno(cubo), 'diaria')).rejects.toThrow(/turnarounds: 500 caída/);
+    await vi.runAllTimersAsync();
+    await copia;
+  });
+
+  it('un permiso denegado no se reintenta: va a contestar lo mismo', async () => {
+    const cubo = cuboFalso();
+    const fn = conCortes(Array.from({ length: 9 }, () => () => new Response('no', { status: 403 })));
+    await expect(hacerCopia(entorno(cubo), 'diaria')).rejects.toThrow(/403/);
+    expect(fn).toHaveBeenCalledTimes(1);
   });
 });
 

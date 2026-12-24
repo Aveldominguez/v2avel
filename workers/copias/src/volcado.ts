@@ -183,6 +183,51 @@ export const rutaDelManifiesto = (sello: string, cadencia: Cadencia): string =>
 export const rutaDeCompleta = (sello: string, cadencia: Cadencia): string =>
   `${carpetaDe(sello, cadencia)}/COMPLETA`;
 
+/**
+ * El filtro de PostgREST que pide «lo que va detrás de esta fila».
+ *
+ * Con una columna es `id=gt.X`. Con dos hay que decirlo entero —mayor en la
+ * primera, o igual en la primera y mayor en la segunda—: pedir sólo «mayor en
+ * la primera» se saltaría lo que quedase de la misma sesión de revisión.
+ *
+ * Dentro de un `or=(…)` la coma y el paréntesis son sintaxis, así que los
+ * valores van entre comillas. Suelto (`id=gt.X`) NO: ahí las comillas se
+ * tomarían como parte del valor.
+ */
+export function filtroDespuesDe(clave: string, ultima: Record<string, unknown>): string {
+  const columnas = clave.split(',');
+  const valor = (c: string): string => {
+    const v = ultima[c];
+    if (v === null || v === undefined) throw new Error(`la columna de orden «${c}» no viene en la fila`);
+    return String(v);
+  };
+  if (columnas.length === 1) return `${columnas[0]}=gt.${encodeURIComponent(valor(columnas[0]))}`;
+
+  const entreComillas = (c: string) => `"${valor(c).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+  const ramas = columnas.map((c, i) => {
+    const iguales = columnas.slice(0, i).map((x) => `${x}.eq.${entreComillas(x)}`);
+    const mayor = `${c}.gt.${entreComillas(c)}`;
+    return iguales.length ? `and(${[...iguales, mayor].join(',')})` : mayor;
+  });
+  return `or=${encodeURIComponent(`(${ramas.join(',')})`)}`;
+}
+
+/**
+ * ¿Es creíble haber copiado `filas`, si había `antes` al empezar y `despues`
+ * al acabar?
+ *
+ * Con la app parada tienen que ser iguales. Con gente trabajando, lo copiado
+ * cae entre los dos totales, o muy cerca: una fila puede entrar en la copia y
+ * borrarse después. De ahí el margen, que SÓLO existe si el total se ha
+ * movido. Si está quieto y no cuadra, faltan filas y no hay más explicación.
+ */
+export function cuadra(filas: number, antes: number, despues: number): boolean {
+  if (filas === antes) return true;
+  if (!Number.isFinite(despues) || antes === despues) return false;
+  const margen = Math.abs(despues - antes);
+  return filas >= Math.min(antes, despues) - margen && filas <= Math.max(antes, despues) + margen;
+}
+
 /** Una fila por línea, que es lo que se lee sin cargarlo todo de golpe. */
 export const aNdjson = (filas: readonly unknown[]): string =>
   filas.map((f) => JSON.stringify(f)).join('\n') + (filas.length ? '\n' : '');

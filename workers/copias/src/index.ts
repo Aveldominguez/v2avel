@@ -16,7 +16,7 @@
  */
 import { claveDesdeBase64, cifrar } from './cifrado.ts';
 import {
-  AVISOS, FUERA, aNdjson, rutaDeCompleta, rutaDePagina, rutaDelManifiesto, selloDe,
+  AVISOS, FUERA, aNdjson, cuadra, filtroDespuesDe, rutaDeCompleta, rutaDePagina, rutaDelManifiesto, selloDe,
   tablasDe, type Cadencia, type Manifiesto, type ResumenDeTabla, type Tabla,
 } from './volcado.ts';
 
@@ -64,60 +64,98 @@ export function cadenciaDe(cron: string): Cadencia {
 
 const hoy = (ahora = new Date()): string => ahora.toISOString().slice(0, 10);
 
-/**
- * Una página de una tabla, y en la primera cuántas filas hay en total.
- *
- * El total se pide SÓLO en la primera página, con `count=exact`, y viene en
- * la cabecera `Content-Range` de la misma respuesta: no cuesta una consulta
- * aparte. Sirve para comprobar al final que se ha copiado la tabla ENTERA.
- * Pedirlo en cada página haría contar la tabla una vez por página, que en las
- * grandes es más caro que traer los datos.
- */
-async function traerPagina(
-  env: Entorno, tabla: Tabla, desde: number, pedirTotal: boolean,
-): Promise<{ filas: unknown[]; total: number }> {
-  const url = `${env.SUPABASE_URL}/rest/v1/${tabla.nombre}`
-    + `?select=*&order=${encodeURIComponent(tabla.clave)}`
-    + `&limit=${tabla.porPagina}&offset=${desde}`;
+/** Lee el total de un `Content-Range`: «0-999/23817» → 23817. NaN si no viene. */
+const totalDe = (r: Response): number => {
+  const total = (r.headers.get('content-range') ?? '').split('/')[1];
+  return total && /^\d+$/.test(total) ? Number(total) : Number.NaN;
+};
 
-  const r = await fetch(url, {
-    headers: {
-      apikey: env.SUPABASE_SERVICE_ROLE,
-      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE}`,
-      Accept: 'application/json',
-      Prefer: pedirTotal ? 'count=exact' : 'count=none',
-    },
-  });
-  if (!r.ok) {
+/**
+ * Una petición de lectura a Supabase. Si falla de forma pasajera se repite.
+ *
+ * A las dos de la mañana no hay nadie para volver a lanzar la copia, así que
+ * un corte de un segundo no puede costar la copia de esa noche. Sólo se repite
+ * lo que tiene sentido repetir: la red, el 429 y los 5xx. Un 403 o un 404 van
+ * a contestar lo mismo las veces que haga falta, y ésos se dicen a la primera.
+ */
+async function pedir(
+  env: Entorno, tabla: Tabla, consulta: string, contar: boolean,
+): Promise<Response> {
+  const url = `${env.SUPABASE_URL}/rest/v1/${tabla.nombre}?${consulta}`;
+  let ultimo: Error = new Error(`${tabla.nombre}: sin respuesta`);
+
+  for (let intento = 0; intento < ESPERAS.length + 1; intento++) {
+    if (intento > 0) await new Promise((sigue) => setTimeout(sigue, ESPERAS[intento - 1]));
+    let r: Response;
+    try {
+      r = await fetch(url, {
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE}`,
+          Accept: 'application/json',
+          Prefer: contar ? 'count=exact' : 'count=none',
+        },
+      });
+    } catch (e) {
+      ultimo = new Error(`${tabla.nombre}: ${e instanceof Error ? e.message : e}`);
+      continue;
+    }
+    if (r.ok) return r;
     /*
      * El cuerpo del error se incluye porque dice cuál es: una tabla que ya no
      * existe, una columna de orden que cambió de nombre, una clave caducada.
      * Sin eso, en el registro sólo queda «500» y no se sabe por dónde empezar.
      */
-    throw new Error(`${tabla.nombre}: ${r.status} ${(await r.text()).slice(0, 300)}`);
+    ultimo = new Error(`${tabla.nombre}: ${r.status} ${(await r.text()).slice(0, 300)}`);
+    if (r.status !== 429 && r.status < 500) break;
   }
+  throw ultimo;
+}
+
+/** Cuánto se espera antes de cada reintento, en milisegundos. */
+const ESPERAS = [1_000, 4_000];
+
+/** Las filas que siguen a `ultima`, y en la primera página cuántas hay. */
+async function traerPagina(
+  env: Entorno, tabla: Tabla, ultima: Record<string, unknown> | null,
+): Promise<{ filas: Record<string, unknown>[]; total: number }> {
+  const consulta = `select=*&order=${encodeURIComponent(tabla.clave)}&limit=${tabla.porPagina}`
+    + (ultima ? `&${filtroDespuesDe(tabla.clave, ultima)}` : '');
+  // El total se pide SÓLO en la primera: pedirlo siempre haría contar la tabla
+  // una vez por página, que en las grandes cuesta más que traer los datos.
+  const r = await pedir(env, tabla, consulta, ultima === null);
   const filas = await r.json();
   if (!Array.isArray(filas)) throw new Error(`${tabla.nombre}: la respuesta no es una lista`);
+  return { filas, total: ultima === null ? totalDe(r) : Number.NaN };
+}
 
-  // «0-999/23817» → 23817. Si no viene, queda NaN y no se comprueba nada.
-  const rango = r.headers.get('content-range') ?? '';
-  const total = pedirTotal ? Number(rango.split('/')[1]) : Number.NaN;
-  return { filas, total };
+/** Cuántas filas tiene ahora mismo una tabla. */
+async function contar(env: Entorno, tabla: Tabla): Promise<number> {
+  const columna = tabla.clave.split(',')[0];
+  const r = await pedir(env, tabla, `select=${columna}&limit=1`, true);
+  await r.text();
+  return totalDe(r);
 }
 
 /** Vuelca una tabla entera, página a página, cifrando cada una antes de subir. */
 async function volcarTabla(
   env: Entorno, clave: CryptoKey, sello: string, cadencia: Cadencia, tabla: Tabla,
 ): Promise<ResumenDeTabla> {
-  let desde = 0;
+  let ultima: Record<string, unknown> | null = null;
   let pagina = 0;
   let filas = 0;
   let bytes = 0;
   let total = Number.NaN;
 
   for (;;) {
-    const { filas: lote, total: cuantas } = await traerPagina(env, tabla, desde, pagina === 0);
-    if (pagina === 0) total = cuantas;
+    const { filas: lote, total: cuantas } = await traerPagina(env, tabla, ultima);
+    if (ultima === null) total = cuantas;
+    /*
+     * Se acaba cuando el servidor dice que detrás de la última no hay nada, y
+     * no cuando llegan menos filas de las pedidas: PostgREST tiene su propio
+     * tope por respuesta, y confundir ese tope con el final dejó
+     * `flight_cpm_data` en 1.000 filas de 23.817 con la copia dada por buena.
+     */
     if (lote.length === 0) break;
 
     const ruta = rutaDePagina(sello, cadencia, tabla.nombre, pagina);
@@ -127,34 +165,39 @@ async function volcarTabla(
     filas += lote.length;
     bytes += sobre.length;
     pagina += 1;
-    /*
-     * Se avanza por las filas QUE HAN VENIDO, no por el tamaño de página que
-     * se pidió.
-     *
-     * La primera versión hacía lo segundo y, peor, daba la tabla por
-     * terminada cuando llegaban menos filas de las pedidas. Pero el servidor
-     * tiene su propio tope por respuesta: pedir 5.000 y recibir menos NO
-     * significa que se haya acabado, significa que te ha dado lo que ha
-     * querido. Resultado: `flight_cpm_data`, con 23.817 filas, se quedó en las
-     * 1.000 primeras y la copia se marcó COMPLETA igualmente. Una copia
-     * incompleta dada por buena es peor que no tener copia, porque se cuenta
-     * con ella.
-     */
-    desde += lote.length;
 
-    if (Number.isFinite(total) && filas >= total) break;
+    /*
+     * La siguiente empieza DESPUÉS DE ESTA FILA, no «en la número 1.000».
+     *
+     * Contando posiciones, si alguien guarda una escala a mitad de copia todo
+     * se corre un sitio: una fila sale dos veces y otra ninguna, y la cuenta
+     * puede hasta cuadrar. Por la clave, lo que ya estaba al empezar y sigue
+     * al acabar sale siempre, y sale una vez.
+     */
+    ultima = lote[lote.length - 1];
+
+    // Una tabla que cabe entera se ahorra la consulta de «¿hay más?».
+    if (pagina === 1 && Number.isFinite(total) && filas === total) break;
   }
 
   /*
-   * Y la red de seguridad: lo copiado tiene que cuadrar con lo que dijo la
-   * base de datos que había. Si no cuadra, la copia FALLA y no se escribe la
-   * marca COMPLETA. Más vale quedarse sin copia esta noche y enterarse, que
-   * tener treinta copias a medias dadas por buenas.
+   * Y la red de seguridad: lo copiado tiene que cuadrar con lo que la base de
+   * datos dice que hay. Si no cuadra, la copia FALLA y no se escribe la marca
+   * COMPLETA. Más vale quedarse sin copia esta noche y enterarse, que tener
+   * treinta copias a medias dadas por buenas.
+   *
+   * Pero la app sigue viva mientras se copia, así que antes de fallar se
+   * vuelve a contar: si el total se ha movido, es que alguien está
+   * trabajando, y eso no es una copia rota.
    */
   if (Number.isFinite(total) && filas !== total) {
-    throw new Error(
-      `${tabla.nombre}: la base de datos dice ${total} filas y se han copiado ${filas}`,
-    );
+    const alAcabar = await contar(env, tabla);
+    if (!cuadra(filas, total, alAcabar)) {
+      throw new Error(
+        `${tabla.nombre}: la base de datos dice ${total} filas y se han copiado ${filas}`
+        + ` (al acabar había ${alAcabar})`,
+      );
+    }
   }
 
   return { tabla: tabla.nombre, filas, paginas: pagina, bytes, esperadas: Number.isFinite(total) ? total : null };

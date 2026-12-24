@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   FUERA, TABLAS, aNdjson, carpetaDe, rutaDeCompleta, rutaDePagina, rutaDelManifiesto,
-  selloDe, tablasDe,
+  selloDe, tablasDe, cuadra, filtroDespuesDe,
 } from './volcado.ts';
 
 describe('el catálogo de tablas', () => {
@@ -200,5 +200,36 @@ describe('cada ejecución va a su propia carpeta', () => {
     ];
     expect([...sellos].sort()).toEqual(sellos);
     expect(sellos.filter((s) => s.startsWith('2026-12-23'))).toHaveLength(2);
+  });
+});
+
+describe('pedir lo que va detrás de una fila', () => {
+  it('con una columna, y con el valor escapado para la URL', () => {
+    expect(filtroDespuesDe('code', { code: 'A&B' })).toBe('code=gt.A%26B');
+  });
+
+  it('con dos, no se salta lo que queda del mismo grupo', () => {
+    // «session_id mayor» a secas perdería el resto de unidades de la sesión.
+    expect(decodeURIComponent(filtroDespuesDe('session_id,unit_id', { session_id: 's1', unit_id: 'u,2' })))
+      .toBe('or=(session_id.gt."s1",and(session_id.eq."s1",unit_id.gt."u,2"))');
+  });
+
+  it('si falta la columna de orden se dice, en vez de pedir desde el principio', () => {
+    expect(() => filtroDespuesDe('id', { otra: 1 })).toThrow(/id/);
+  });
+});
+
+describe('si la cuenta es creíble', () => {
+  it('con la app quieta tiene que ser exacta', () => {
+    expect(cuadra(100, 100, 100)).toBe(true);
+    expect(cuadra(99, 100, 100)).toBe(false);
+  });
+  it('si el total se ha movido, se admite sólo lo que se ha movido', () => {
+    expect(cuadra(101, 100, 101)).toBe(true);
+    expect(cuadra(99, 100, 98)).toBe(true);
+    expect(cuadra(90, 100, 101)).toBe(false);
+  });
+  it('una tabla cortada en 1.000 filas no cuela por mucho que se mueva algo', () => {
+    expect(cuadra(1000, 23817, 23820)).toBe(false);
   });
 });
