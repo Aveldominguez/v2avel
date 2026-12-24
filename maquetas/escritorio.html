@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="es" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maqueta · v2avel de escritorio</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Urbanist:wght@600;700;800&display=swap');
+:root{ /* los mismos colores que src/index.css */
+  --bg:hsl(222 22% 9%);--card:hsl(222 20% 12%);--alto:hsl(222 16% 16%);--sec:hsl(222 16% 20%);--linea:hsl(222 16% 24%);
+  --fg:hsl(0 0% 98%);--fg2:hsl(215 15% 72%);--azul:hsl(210 100% 60%);--azul-s:hsl(210 70% 30%);--verde:hsl(142 60% 50%);
+  --ambar:hsl(38 92% 56%);--rojo:hsl(0 78% 64%);--lado:hsl(220 20% 8%);--sobre:#fff;--tinta:hsl(222 22% 9%)}
+.light{--bg:hsl(220 20% 97%);--card:#fff;--alto:hsl(215 18% 93%);--sec:hsl(215 20% 90%);--linea:hsl(215 18% 84%);
+  --fg:hsl(220 25% 12%);--fg2:hsl(215 15% 38%);--azul:hsl(210 100% 40%);--azul-s:hsl(210 80% 86%);--verde:hsl(142 76% 27%);
+  --ambar:hsl(32 95% 36%);--rojo:hsl(0 72% 45%);--lado:#fff;--sobre:hsl(210 80% 18%);--tinta:#fff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 Inter,system-ui,sans-serif;height:100vh;display:grid;grid-template-columns:232px minmax(0,1fr);grid-template-rows:34px minmax(0,1fr);overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+:focus-visible{outline:2px solid var(--azul);outline-offset:2px}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+h1,h2,h3{font-family:Urbanist,Inter,sans-serif;margin:0;letter-spacing:-.01em}
+.aviso{grid-column:1/-1;display:flex;align-items:center;gap:18px;padding:0 16px;background:var(--ambar);color:var(--tinta);font-size:13px;font-weight:600}
+.aviso label{display:flex;align-items:center;gap:8px;margin-left:auto}.aviso input{width:260px;accent-color:var(--tinta)}
+nav{background:var(--lado);border-right:1px solid var(--linea);padding:18px 12px;display:flex;flex-direction:column;gap:2px;overflow:auto}
+.marca{font:800 21px Urbanist,sans-serif;padding:0 10px 18px}
+.marca span{display:block;font:500 12.5px Inter,sans-serif;color:var(--fg2)}
+nav h2{font:600 12.5px Inter,sans-serif;color:var(--fg2);padding:18px 10px 5px;letter-spacing:0}
+nav button{display:flex;justify-content:space-between;align-items:center;text-align:left;padding:8px 10px;border-radius:7px;color:var(--fg2);font-weight:500}
+nav button:hover{background:var(--alto);color:var(--fg)}
+nav button[aria-current=page]{background:var(--azul-s);color:var(--sobre);font-weight:600}
+nav small{font-size:12px;font-weight:600}
+nav .pie{margin-top:auto;padding-top:16px}
+main{overflow:auto;min-width:0}
+.pag{padding:24px 28px;max-width:1500px}.pag>p{color:var(--fg2);margin:4px 0 20px;max-width:70ch}
+.pag h1{font-size:27px}
+/* consola */
+.consola{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 372px;grid-template-rows:auto minmax(0,1fr)}
+.tira{grid-column:1/-1;display:flex;align-items:stretch;border-bottom:1px solid var(--linea);background:var(--card)}
+.reloj{padding:12px 26px 12px 24px;border-right:1px solid var(--linea)}
+.reloj b{font-size:38px;line-height:1;font-weight:600;display:block}.reloj span{color:var(--fg2);font-size:13px}
+.filtro{padding:12px 22px;border-right:1px solid var(--linea);text-align:left;min-width:128px}
+.filtro b{display:block;font-size:26px;line-height:1.15;font-weight:600}.filtro span{font-size:13.5px;color:var(--fg2)}
+.filtro:hover{background:var(--alto)}.filtro[aria-pressed=true]{background:var(--azul-s);color:var(--sobre)}.filtro[aria-pressed=true] span{color:inherit}
+.t-ambar b{color:var(--ambar)}.t-rojo b{color:var(--rojo)}.filtro[aria-pressed=true] b{color:inherit}
+.vistas{margin-left:auto;display:flex;align-items:center;gap:10px;padding:0 20px}
+.vistas input{background:var(--bg);border:1px solid var(--linea);border-radius:7px;padding:8px 11px;width:210px}
+.seg{display:flex;border:1px solid var(--linea);border-radius:7px;overflow:hidden}.seg button{padding:8px 14px;color:var(--fg2)}.seg button[aria-pressed=true]{background:var(--sec);color:var(--fg);font-weight:600}
+.lienzo{overflow:auto;position:relative;min-width:0}
+.horas{position:sticky;top:0;z-index:4;height:30px;background:var(--bg);border-bottom:1px solid var(--linea)}
+.horas span{position:absolute;top:6px;transform:translateX(-50%);font-size:13px;color:var(--fg2)}
+.fila{position:relative;height:var(--f,38px);border-bottom:1px solid color-mix(in srgb,var(--linea) 55%,transparent)}
+.puesto{position:absolute;left:0;top:0;bottom:0;width:76px;display:flex;align-items:center;padding-left:18px;font-weight:600;border-right:1px solid var(--linea);background:var(--bg);z-index:2}
+.raya{position:absolute;top:0;bottom:0;width:1px;background:color-mix(in srgb,var(--linea) 55%,transparent)}
+.barra{position:absolute;top:4px;bottom:4px;border-radius:5px;padding:0 9px;display:flex;align-items:center;gap:8px;overflow:hidden;white-space:nowrap;font-size:13.5px;text-align:left;border:1.5px solid var(--azul);background:var(--azul-s);color:var(--sobre)}
+.barra.sin{background:transparent;color:var(--fg);border-style:dashed;border-color:var(--fg2)}
+.barra.ida{opacity:.62}.barra.tarde{border-color:var(--ambar)}.barra.tarde .r{color:var(--ambar);font-weight:700}
+.light .barra.tarde .r{color:hsl(28 95% 30%)}
+.barra[aria-pressed=true]{outline:2.5px solid var(--fg);outline-offset:1px;z-index:1;opacity:1}
+.barra b{font-weight:600}
+.ahora{position:absolute;top:0;bottom:0;width:2px;background:var(--rojo);z-index:3;pointer-events:none}
+.leyenda{display:flex;gap:22px;padding:12px 20px;color:var(--fg2);font-size:13px;align-items:center;flex-wrap:wrap}
+.leyenda i{display:inline-block;width:26px;height:13px;border-radius:3px;border:1.5px solid var(--azul);background:var(--azul-s);margin-right:7px;vertical-align:-2px}
+.leyenda i.s{background:none;border:1.5px dashed var(--fg2)}.leyenda i.t{border-color:var(--ambar)}
+aside{border-left:1px solid var(--linea);background:var(--card);overflow:auto;padding:22px}
+aside h2{font-size:25px}aside .ruta{color:var(--fg2);margin-bottom:16px}
+.par{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px;padding:15px 0;border-top:1px solid var(--linea)}
+.par div span{display:block;color:var(--fg2);font-size:13px}.par div b{font-weight:600;font-size:16px}
+.pasos{list-style:none;padding:13px 0 0;margin:0;border-top:1px solid var(--linea)}
+.pasos li{display:flex;justify-content:space-between;padding:6px 0}.pasos li.no{color:var(--fg2)}
+.nota{padding:13px 14px;border-radius:8px;background:var(--alto);margin-top:15px;font-size:14px}
+table{border-collapse:collapse;width:100%}th{position:sticky;top:0;background:var(--bg);text-align:left;font-weight:600;font-size:13px;color:var(--fg2);padding:9px 14px;border-bottom:1px solid var(--linea);z-index:1}
+td{padding:9px 14px;border-bottom:1px solid color-mix(in srgb,var(--linea) 60%,transparent);white-space:nowrap}
+tbody tr:hover{background:var(--alto)}tr[aria-selected=true]{background:var(--azul-s)!important;color:var(--sobre)}
+.lienzo tbody tr{cursor:pointer}
+.ok{color:var(--verde);font-weight:600}.mal{color:var(--ambar);font-weight:600}.flojo{color:var(--fg2)}
+.dos{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);gap:26px;align-items:start}
+.panel{background:var(--card);border:1px solid var(--linea);border-radius:10px;overflow:hidden}.panel th{background:var(--card);position:static}.panel .in{padding:18px}
+.bot{background:var(--azul-s);color:var(--sobre);border-radius:7px;padding:8px 14px;font-weight:600}.bot.g{background:var(--sec);color:var(--fg)}
+.lin{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:14px 18px;border-bottom:1px solid var(--linea)}.lin:last-child{border:0}.lin p{margin:2px 0 0;color:var(--fg2);font-size:13.5px}
+@media(max-width:1250px){.consola{grid-template-columns:minmax(0,1fr) 300px}.tira{flex-wrap:wrap}body{grid-template-columns:190px minmax(0,1fr)}.dos{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="aviso">Maqueta con vuelos y personas inventados. No está conectada a nada.
+  <label>Hora simulada <input id="hora" type="range" min="330" max="1380" step="1" value="642"></label></div>
+<nav id="nav" aria-label="Secciones"></nav>
+<main id="main"></main>
+<script>
+const $=(s,r=document)=>r.querySelector(s), hh=m=>{m=((m%1440)+1440)%1440;return String(m/60|0).padStart(2,'0')+':'+String(m%60|0).padStart(2,'0')};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// --- vuelos inventados, siempre los mismos
+let sem=7;const az=()=>(sem=(sem*16807)%2147483647)/2147483647, de=a=>a[az()*a.length|0];
+const CIA=[['QA','A320'],['QB','A220'],['QC','B738'],['QD','E195'],['QE','B789'],['QF','A321']],DEST=['Lisboa','Zagreb','Malta','Toronto','Fráncfort','Oslo','Varsovia','Dublín','Atenas','Milán'];
+const GENTE=['M. Soler','R. Vidal','T. Ibarra','N. Campos','J. Prieto'],PASOS=['Calzos puestos','Apertura de bodegas','Fin de descarga','Inicio de carga','Cierre de bodegas','Calzos fuera'];
+const PUESTOS=['12','14','16','18','21','23','25','27','31','33','35','37','41','43','45','47','51','53','55','57'];
+const V=[];PUESTOS.forEach((p,i)=>{let t=335+az()*150;while(t<1290){const c=de(CIA),larga=c[1]==='B789',dur=larga?110+az()*50:45+az()*40,ret=az()<.22?10+az()*45|0:0,n=100+az()*800|0;
+  V.push({id:V.length,p,cia:c[0],av:c[1],lle:c[0]+n,sal:c[0]+(n+1),org:de(DEST),mat:'XX-'+String.fromCharCode(65+az()*26|0,65+az()*26|0,65+az()*26|0),a:t|0,d:t+dur|0,ret,esc:az()<.16,co:az()<.9?de(GENTE):null,cinta:1+(az()*9|0),
+    casa:az()>.04});t+=dur+ret+35+az()*150}});
+const fin=v=>v.d+v.ret;
+const E={ruta:'consola',vista:'linea',filtro:null,busca:'',sel:null,ahora:642};
+const estado=v=>E.ahora<v.a?'Por llegar':E.ahora<fin(v)?'En tierra':'Salió';
+const F={tierra:['En tierra',v=>estado(v)==='En tierra',''],prox:['Llegan en 2 h',v=>v.a>E.ahora&&v.a<=E.ahora+120,''],tarde:['Con retraso',v=>v.ret>0&&E.ahora<fin(v)&&E.ahora>v.a-120,'t-ambar'],sin:['En tierra sin escala',v=>estado(v)==='En tierra'&&!v.esc,'t-rojo'],casar:['Sin casar',v=>!v.casa,'']};
+const NAV=[['Operación',[['consola','Consola'],['escalas','Mis escalas'],['equipos','Equipos']]],['Administración',[['usuarios','Usuarios','1'],['informes','Informes'],['fallos','Reportes de fallos','2'],['recuperar','Recuperar datos'],['catalogos','Catálogos'],['mantenimiento','Mantenimiento']]],['Más adelante',[['formacion','Formación'],['safety','Safety'],['carreteo','Carreteo']]]];
+function pintaNav(){$('#nav').innerHTML='<div class="marca">v2avel<span>Madrid, LEMD</span></div>'+NAV.map(([t,l])=>`<h2>${t}</h2>`+l.map(([r,n,k])=>`<button data-ruta="${r}" ${E.ruta===r?'aria-current="page"':''}>${n}${k?`<small>${k}</small>`:''}</button>`).join('')).join('')+`<div class="pie"><button data-tema>Cambiar a tema ${document.documentElement.className==='dark'?'claro':'oscuro'}</button></div>`}
+const visibles=()=>V.filter(v=>(!E.filtro||F[E.filtro][1](v))&&(!E.busca||[v.lle,v.sal,v.mat,v.p,v.org].join(' ').toLowerCase().includes(E.busca.toLowerCase())));
+function linea(){const caja=$('.lienzo'),ancho=Math.max(700,caja.clientWidth),izq=76,horas=Math.max(5,Math.round((ancho-izq)/185)),ini=E.ahora-Math.min(130,horas*18),px=(ancho-izq)/(horas*60),x=m=>izq+(m-ini)*px;
+  const marcas=[];for(let h=Math.ceil(ini/60);h*60<ini+horas*60;h++)marcas.push(h*60);const vis=visibles().filter(v=>fin(v)>ini&&v.a<ini+horas*60);
+  const filas=PUESTOS.filter(p=>!(E.filtro||E.busca)||vis.some(v=>v.p===p));
+  caja.style.setProperty('--f',Math.max(38,Math.min(58,(caja.clientHeight-76)/PUESTOS.length|0))+'px');
+  caja.innerHTML=`<div style="position:relative;min-height:calc(100% - 44px)"><div class="horas mono">${marcas.map(m=>`<span style="left:${x(m)}px">${hh(m)}</span>`).join('')}</div>${filas.map(p=>`<div class="fila"><div class="puesto mono">${p}</div>${marcas.map(m=>`<div class="raya" style="left:${x(m)}px"></div>`).join('')}${vis.filter(v=>v.p===p).map(v=>{const l=Math.max(x(v.a),izq+2),w=Math.min(x(fin(v)),ancho-2)-l;return w<8?'':`<button class="barra ${v.esc?'':'sin'} ${v.ret?'tarde':''} ${estado(v)==='Salió'?'ida':''}" style="left:${l}px;width:${w}px" data-v="${v.id}" aria-pressed="${E.sel===v.id}" title="${v.lle} / ${v.sal}, ${hh(v.a)} a ${hh(fin(v))}"><b class="mono">${v.sal}</b>${w>150?`<span>${v.av}</span>`:''}${v.ret&&w>105?`<span class="r mono">+${v.ret}</span>`:''}</button>`}).join('')}</div>`).join('')||''}<div class="ahora" style="left:${x(E.ahora)}px"></div>${filas.length?'':'<p style="padding:40px 100px" class="flojo">Ningún vuelo con ese filtro en estas horas.</p>'}</div>
+  <div class="leyenda"><span><i></i>Con escala en la app</span><span><i class="s"></i>Nadie la ha registrado</span><span><i class="t"></i>Con retraso, en minutos</span><span>La línea roja es ahora</span></div>`}
+function tabla(){const l=visibles().filter(v=>E.filtro||E.busca||fin(v)>E.ahora-60).sort((a,b)=>a.a-b.a);
+  $('.lienzo').innerHTML=`<table><thead><tr>${['Puesto','Llegada','Salida','Avión','Matrícula','Procede de','Calzos','Sale','Coordina','Escala','Estado'].map(t=>`<th>${t}</th>`).join('')}</tr></thead><tbody>${l.map(v=>`<tr data-v="${v.id}" tabindex="0" aria-selected="${E.sel===v.id}"><td class="mono"><b>${v.p}</b></td><td class="mono">${v.lle}</td><td class="mono">${v.sal}</td><td>${v.av}</td><td class="mono">${v.mat}</td><td>${v.org}</td><td class="mono">${hh(v.a)}</td><td class="mono">${hh(fin(v))}${v.ret?` <span class="mal">+${v.ret}</span>`:''}</td><td>${v.co??'<span class="flojo">sin asignar</span>'}</td><td>${v.esc?'<span class="ok">Sí</span>':'<span class="flojo">No</span>'}</td><td>${estado(v)}</td></tr>`).join('')}</tbody></table>${l.length?'':'<p style="padding:30px" class="flojo">Ningún vuelo con ese filtro.</p>'}`}
+function ficha(){const v=V[E.sel],a=$('aside');if(!v){a.innerHTML='<h2>Elige un vuelo</h2><p class="flojo">Aquí salen sus horas, quién lo coordina y lo que lleva registrado la escala.</p>';return}
+  const st=estado(v),av=Math.max(0,Math.min(1,(E.ahora-v.a)/(fin(v)-v.a))),hechos=v.esc?Math.floor(av*(PASOS.length-1))+(E.ahora>=v.a?1:0):0;
+  a.innerHTML=`<h2 class="mono">${v.lle} / ${v.sal}</h2><div class="ruta">${v.org} a Madrid, y vuelta</div><div class="par">${[['Puesto',v.p],['Estado',st],['Avión',v.av],['Matrícula',v.mat],['Llega',hh(v.a)],['Sale',hh(fin(v))+(v.ret?` (+${v.ret})`:'')],['Coordina',v.co??'Sin asignar'],['Cinta',v.cinta]].map(([k,x])=>`<div><span>${k}</span><b>${x}</b></div>`).join('')}</div>
+  ${v.esc?`<ul class="pasos">${PASOS.map((p,i)=>`<li class="${i<hechos?'':'no'}"><span>${p}</span><b class="mono">${i<hechos?hh(v.a+(fin(v)-v.a)*i/(PASOS.length-1)):'sin hora'}</b></li>`).join('')}</ul><p><button class="bot" data-aviso>Abrir la escala</button></p>`:`<div class="nota">${st==='Por llegar'?'Todavía no hay escala abierta.':'Nadie ha registrado esta escala en la app. Lo que ves viene de ARION.'}</div>`}${v.casa?'':'<div class="nota">No se ha podido emparejar la llegada con la salida.</div>'}`}
+function consola(){$('#main').innerHTML=`<div class="consola"><div class="tira"></div><section class="lienzo" aria-label="Vuelos"></section><aside></aside></div>`;tira();cuerpo()}
+function tira(){$('.tira').innerHTML=`<div class="reloj"><b class="mono">${hh(E.ahora)}</b><span>Jueves 24 de diciembre</span></div>${Object.entries(F).map(([k,[n,f,c]])=>`<button class="filtro ${c}" data-f="${k}" aria-pressed="${E.filtro===k}"><b class="mono">${V.filter(f).length}</b><span>${n}</span></button>`).join('')}<div class="vistas"><input id="busca" placeholder="Vuelo, matrícula o puesto" aria-label="Buscar" value="${esc(E.busca)}"><div class="seg"><button data-vista="linea" aria-pressed="${E.vista==='linea'}">Por puesto</button><button data-vista="tabla" aria-pressed="${E.vista==='tabla'}">Tabla</button></div></div>`}
+const cuerpo=()=>{E.vista==='linea'?linea():tabla();ficha()};
+const T=(cab,filas)=>`<div class="panel"><table><thead><tr>${cab.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${filas.map(f=>`<tr>${f.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const L=l=>`<div class="panel">${l.map(([t,p,b])=>`<div class="lin"><div><b>${t}</b><p>${p}</p></div><button class="bot g" data-aviso>${b}</button></div>`).join('')}</div>`;
+const P={
+ escalas:['Mis escalas','La lista de hoy, con una columna fija al lado para la escala abierta.',()=>T(['Fecha','Vuelo','Matrícula','Puesto','Salida','Informe'],V.filter(v=>v.esc).slice(0,12).map(v=>['24/12/2026',`<b class="mono">${v.sal}</b>`,`<span class="mono">${v.mat}</span>`,v.p,hh(fin(v)),v.ret?'Con informe':'<span class="flojo">Sin informe</span>']))],
+ equipos:['Equipos','El módulo de equipos de hoy, sin cambios.',()=>T(['Unidad','Tipo','Combustible','Estado'],[['T-04','Tractor','Batería','<span class="ok">Operativo</span>'],['T-11','Tractor','Batería','<span class="mal">En carga</span>'],['C-02','Cinta','Combustible','<span class="ok">Operativo</span>'],['P-07','Plataforma','Combustible','<span class="mal">Averiada</span>']])],
+ usuarios:['Usuarios','Los pendientes de aprobar van a la derecha, siempre a la vista. Hoy están debajo de otras ocho tarjetas.',()=>`<div class="dos">${T(['Nombre','Correo','Módulos','Rol','Estado'],GENTE.map((g,i)=>[`<b>${g}</b>`,`<span class="mono">usuario${i+1}@ejemplo.com</span>`,i%2?'Rampa':'Rampa, Equipos',i?'Agente':'Administrador','<span class="ok">Activo</span>']))}<div class="panel"><div class="in"><h3>1 pendiente de aprobar</h3><p><b>L. Marín</b><br><span class="mono flojo">usuario9@ejemplo.com</span></p><button class="bot" data-aviso>Aprobar</button> <button class="bot g" data-aviso>Rechazar</button></div></div></div>`],
+ informes:['Informes','Todos los informes, con escala y sin ella, con buscador y filtros.',()=>T(['Fecha','Autor','Vuelo','Origen','Descripción'],[['21/12/2026','R. Vidal','<b class="mono">QC412</b>','Escala','Retraso por falta de tractor'],['18/12/2026','N. Campos','<span class="flojo">Ninguno</span>','Suelto','Cinta averiada en puesto 33'],['15/12/2026','M. Soler','<b class="mono">QE208</b>','Escala','Contenedor dañado a la llegada']])],
+ fallos:['Reportes de fallos','Lo que la gente avisa desde la app.',()=>T(['Fecha','Quién','Qué pasa','Estado'],[['23/12/2026','T. Ibarra','No carga la foto de la hoja de carga','<span class="mal">Pendiente</span>'],['22/12/2026','J. Prieto','El viento sale en otra unidad','<span class="mal">Pendiente</span>'],['19/12/2026','M. Soler','La lista tarda en abrir','<span class="ok">Resuelto</span>']])],
+ recuperar:['Recuperar datos','Versiones anteriores de una escala.',()=>T(['Guardada','Vuelo','De quién','Se perdió',''],[['23/12 14:06','<b class="mono">QB331</b>','R. Vidal','4 horas','<button class="bot g" data-aviso>Comparar</button>'],['20/12 08:41','<b class="mono">QD705</b>','J. Prieto','Personal','<button class="bot g" data-aviso>Comparar</button>']])],
+ catalogos:['Catálogos','Aerolíneas, modelos, bodegas y códigos de carga.',()=>T(['Código','Aerolínea','Modelos','Bodegas'],CIA.map(([c,a])=>[`<b class="mono">${c}</b>`,'Aerolínea '+c,a,a==='B789'?'5':'3']))],
+ mantenimiento:['Mantenimiento','Lo que se toca de vez en cuando, junto y apartado de lo diario.',()=>L([['Sincronización con ARION','Última: hace 6 minutos. 84 vuelos de hoy.','Sincronizar ahora'],['Copias de seguridad','Nuevo: última copia completa hoy a las 02:00.','Ver copias'],['Meteo pendiente','3 escalas sin parte de viento.','Rellenar'],['Espacio de fotos','Cuánto ocupan y dónde están.','Ver espacio'],['Mudar fotos','Pasar las antiguas al almacén nuevo.','Continuar'],['Interruptores','Funciones que se encienden y apagan sin publicar versión.','Abrir']])],
+ formacion:['Formación','Sin construir. Aquí entraría lo que hoy es la app de cursos.',()=>''],safety:['Safety','Sin construir. Inspecciones de escala e informes por periodo.',()=>''],carreteo:['Carreteo','Sin construir. Las horas de entrega de equipaje que lleguen por enlace o QR.',()=>'']};
+function pinta(){pintaNav();if(E.ruta==='consola')consola();else{const [t,d,f]=P[E.ruta];$('#main').innerHTML=`<div class="pag"><h1>${t}</h1><p>${d}</p>${f()}</div>`}}
+function elige(id){E.sel=id;cuerpo()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ruta],[data-tema],[data-f],[data-vista],[data-v],[data-aviso]');if(!b)return;const d=b.dataset;
+  if(d.ruta){E.ruta=d.ruta;pinta()}else if('tema'in d){const h=document.documentElement;h.className=h.className==='dark'?'light':'dark';pintaNav()}
+  else if(d.f){E.filtro=E.filtro===d.f?null:d.f;tira();cuerpo()}else if(d.vista){E.vista=d.vista;tira();cuerpo()}else if(d.v)elige(+d.v);else if('aviso'in d){const t=b.textContent;b.textContent='Solo es la maqueta';setTimeout(()=>b.textContent=t,1200)}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('tr[data-v]'))elige(+e.target.dataset.v)});
+document.addEventListener('input',e=>{if(e.target.id==='busca'){E.busca=e.target.value;cuerpo()}if(e.target.id==='hora'){E.ahora=+e.target.value;if(E.ruta==='consola'){tira();cuerpo()}}});
+addEventListener('resize',()=>E.ruta==='consola'&&cuerpo());
+E.sel=(V.find(v=>v.esc&&estado(v)==='En tierra')??V[0]).id;pinta();
+</script>
+</body>
+</html>

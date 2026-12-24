@@ -11,7 +11,7 @@ no sobre lo que parece desde el código.
 | Cuentas | 11 perfiles, todos aprobados · **3 administradores** |
 | Agentes que la usan de verdad | **2 a 4 al día** |
 | Vuelos que mueve la estación (ARION) | **101 al día** de media |
-| Escalas que registra la app | **7,4 al día** · cobertura **~7%** |
+| Escalas que registra la app | **7,4 al día** · cobertura **~15%** (101 movimientos son unas 50 escalas; el ~7% del 23/12 comparaba escalas con movimientos) |
 | `anotaciones` (registro por bloques) | 210 filas, 12 escalas, desde el 19/12 |
 | `scheduled_flights` | 9.659 vuelos, sincronizados a diario |
 | `AdminPanel.tsx` | 1.078 líneas, una columna |
@@ -187,7 +187,8 @@ Es además el único módulo que **sube la cobertura de datos de la escala**.
 
 ## Orden de trabajo
 
-1. **Armazón de escritorio.** Barra lateral, secciones como rutas, las
+1. **Armazón de escritorio.** *Maqueta lista para revisar:
+   `maquetas/escritorio.html`, con datos inventados.* Barra lateral, secciones como rutas, las
    tarjetas de hoy repartidas. Sin funciones nuevas, sin tocar la base de
    datos. Monitor grande fijo como referencia (24" o más).
 2. **Consola**, sobre ARION, para los admin. Ya hay permisos de lectura.
