@@ -17,7 +17,7 @@
 import { claveDesdeBase64, cifrar } from './cifrado.ts';
 import {
   AVISOS, FUERA, aNdjson, cuadra, filtroDespuesDe, rutaDeCompleta, rutaDePagina, rutaDelManifiesto, selloDe,
-  tablasDe, type Cadencia, type Manifiesto, type ResumenDeTabla, type Tabla,
+  tablasDe, taparColumnas, type Cadencia, type Manifiesto, type ResumenDeTabla, type Tabla,
 } from './volcado.ts';
 
 interface Entorno {
@@ -159,7 +159,7 @@ async function volcarTabla(
     if (lote.length === 0) break;
 
     const ruta = rutaDePagina(sello, cadencia, tabla.nombre, pagina);
-    const sobre = await cifrar(clave, new TextEncoder().encode(aNdjson(lote)), ruta);
+    const sobre = await cifrar(clave, new TextEncoder().encode(aNdjson(taparColumnas(lote, tabla.tapar))), ruta);
     await env.COPIAS.put(ruta, sobre);
 
     filas += lote.length;

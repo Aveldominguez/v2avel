@@ -45,6 +45,11 @@ export interface Tabla {
    * salen de dividir el tamaño medido de cada tabla entre sus filas.
    */
   porPagina: number;
+  /**
+   * Columnas que se vacían antes de cifrar. Van a cadena vacía y no se quitan,
+   * porque son obligatorias y sin ellas la fila no entraría al restaurar.
+   */
+  tapar?: readonly string[];
 }
 
 const TODAS: readonly Cadencia[] = ['diaria', 'semanal', 'mensual'];
@@ -113,7 +118,12 @@ export const TABLAS: readonly Tabla[] = [
   { nombre: 'catalog_equipment_categories', clave: 'id', en: TODAS, porPagina: 1000 },
   { nombre: 'catalog_time_field_overrides', clave: 'id', en: TODAS, porPagina: 1000 },
   { nombre: 'pending_airlines', clave: 'id', en: TODAS, porPagina: 1000 },
-  { nombre: 'arion_config', clave: 'id', en: TODAS, porPagina: 1000 },
+  /*
+   * Esta tabla TAMBIÉN guarda la contraseña de ARION, además de
+   * `arion_credentials`. Las primeras copias se la llevaron porque se miró el
+   * nombre de las tablas y no sus columnas.
+   */
+  { nombre: 'arion_config', clave: 'id', en: TODAS, porPagina: 1000, tapar: ['password'] },
 ];
 
 /**
@@ -228,6 +238,16 @@ export function cuadra(filas: number, antes: number, despues: number): boolean {
   return filas >= Math.min(antes, despues) - margen && filas <= Math.max(antes, despues) + margen;
 }
 
+/** Las filas con lo que no debe salir de casa ya vacío. */
+export const taparColumnas = (
+  filas: Record<string, unknown>[], tapar: readonly string[] = [],
+): Record<string, unknown>[] =>
+  tapar.length === 0 ? filas : filas.map((f) => {
+    const limpia = { ...f };
+    for (const c of tapar) if (c in limpia) limpia[c] = '';
+    return limpia;
+  });
+
 /** Una fila por línea, que es lo que se lee sin cargarlo todo de golpe. */
 export const aNdjson = (filas: readonly unknown[]): string =>
   filas.map((f) => JSON.stringify(f)).join('\n') + (filas.length ? '\n' : '');
@@ -275,5 +295,6 @@ export const AVISOS: string[] = [
   'Las fotos no están aquí: viven en el cubo de R2 `v2avel-fotos` y en Storage. ' +
   'Esta copia guarda las rutas, no las imágenes.',
 
-  'Las credenciales de ARION están fuera a propósito (ver `fuera`).',
+  'Las credenciales de ARION están fuera a propósito (ver `fuera`), y la contraseña ' +
+  'de `arion_config` va vacía: al restaurar hay que volver a escribirla.',
 ];

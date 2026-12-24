@@ -17,6 +17,7 @@
 import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { claveDesdeBase64, descifrar } from '../workers/copias/src/cifrado.ts';
+import type { Manifiesto } from '../workers/copias/src/volcado.ts';
 import { pedirClave } from './pedir-clave.ts';
 
 const AYUDA = `
@@ -105,14 +106,21 @@ const aCsv = (filas: Record<string, unknown>[]): string => {
   ].join('\n') + '\n';
 };
 
-async function main() {
-  const o = opciones(process.argv.slice(2));
-  if (o.ayuda || !o.carpeta) { console.log(AYUDA); process.exit(o.ayuda ? 0 : 1); }
+/** Una copia descargada, ya con su clave, lista para sacarle cosas. */
+export interface CopiaAbierta {
+  manifiesto(): Promise<Manifiesto>;
+  /** Las filas de una tabla, una por línea y en JSON, sin interpretar. */
+  lineas(tabla: string): Promise<string[]>;
+  completa: boolean;
+}
 
-  const carpeta = String(o.carpeta);
-  const clave = await claveDesdeBase64(await pedirClave(o));
-  const forzada = o['ruta-original'] ? String(o['ruta-original']) : undefined;
-
+/**
+ * Abre una copia del disco. Lo usan el lector y el que prepara restauraciones,
+ * para que las comprobaciones sean UNAS y no dos versiones que se separen.
+ */
+export async function abrirCopia(
+  carpeta: string, clave: CryptoKey, forzada?: string,
+): Promise<CopiaAbierta> {
   /** Descifra y, si falla por la ruta, dice qué hacer en vez de dejarte a oscuras. */
   const abrir = async (relativa: string) => {
     const sobre = new Uint8Array(await readFile(join(carpeta, relativa)));
@@ -130,9 +138,80 @@ async function main() {
     }
   };
 
-  // Lo primero: ¿está entera? Una copia sin la marca se quedó a medias.
+  let leido: Manifiesto | undefined;
+  const manifiesto = async (): Promise<Manifiesto> =>
+    (leido ??= JSON.parse(new TextDecoder().decode(await abrir('manifiesto.json.enc'))));
+
+  /*
+   * Las páginas las dice el MANIFIESTO, no lo que haya en la carpeta.
+   *
+   * Antes esto hacía un `readdir` y se tragaba todos los `.enc` que
+   * encontrase. Si una copia se repite el mismo día y la tabla ha encogido
+   * —o cambia el tamaño de página—, la copia nueva pisa las primeras
+   * páginas y las ÚLTIMAS DE LA VIEJA SE QUEDAN AHÍ. El lector las leía
+   * como datos buenos: filas de otra ejecución mezcladas con las de esta,
+   * y la marca COMPLETA diciendo que todo estaba en orden.
+   *
+   * El manifiesto va cifrado y autenticado junto con su ruta, así que es la
+   * única fuente fiable de qué páginas forman esta copia.
+   */
+  const lineas = async (tabla: string): Promise<string[]> => {
+    const dice = ((await manifiesto()).tablas ?? []).find((x) => x.tabla === tabla);
+    if (!dice) {
+      throw new Error(
+        `El manifiesto de esta copia no menciona la tabla «${tabla}».\n` +
+        '    Mira qué tablas lleva con:  --manifiesto',
+      );
+    }
+    if (dice.paginas === 0) return [];
+
+    const paginas = paginasDeclaradas(dice.paginas);
+    const enDisco = (await readdir(join(carpeta, tabla))).filter((f) => f.endsWith('.enc')).sort();
+    const sobran = enDisco.filter((f) => !paginas.includes(f));
+    if (sobran.length) {
+      console.error(
+        `⚠️  La carpeta de «${tabla}» tiene ${sobran.length} página(s) que esta copia NO declara:\n` +
+        `    ${sobran.join(', ')}\n` +
+        '    Son restos de una ejecución anterior. Se IGNORAN: el manifiesto manda.',
+      );
+    }
+
+    const salida: string[] = [];
+    for (const pagina of paginas) {
+      const claro = await abrir(`${tabla}/${pagina}`);
+      for (const l of new TextDecoder().decode(claro).split('\n')) if (l) salida.push(l);
+    }
+
+    /*
+     * Y se cuentan. Si no salen las que dice el manifiesto, algo falta o
+     * sobra y NO se sigue: más vale quedarse sin el volcado y enterarse, que
+     * trabajar sobre datos a medias creyéndolos completos.
+     */
+    if (salida.length !== dice.filas) {
+      throw new Error(
+        `El manifiesto dice ${dice.filas} filas de «${tabla}» y se han leído ${salida.length}.\n` +
+        '    La copia está dañada o incompleta. No se escribe nada.',
+      );
+    }
+    return salida;
+  };
+
   const dentro = await readdir(carpeta, { withFileTypes: true });
-  if (!dentro.some((d) => d.name === 'COMPLETA')) {
+  return { manifiesto, lineas, completa: dentro.some((d) => d.name === 'COMPLETA') };
+}
+
+async function main() {
+  const o = opciones(process.argv.slice(2));
+  if (o.ayuda || !o.carpeta) { console.log(AYUDA); process.exit(o.ayuda ? 0 : 1); }
+
+  const carpeta = String(o.carpeta);
+  const clave = await claveDesdeBase64(await pedirClave(o));
+  const forzada = o['ruta-original'] ? String(o['ruta-original']) : undefined;
+
+  const copia = await abrirCopia(carpeta, clave, forzada);
+
+  // Lo primero: ¿está entera? Una copia sin la marca se quedó a medias.
+  if (!copia.completa) {
     console.error(
       '⚠️  Esta copia NO tiene la marca COMPLETA: se quedó a medias.\n' +
       '    Se puede leer igual, pero le faltan tablas. Mira el manifiesto.',
@@ -140,16 +219,15 @@ async function main() {
   }
 
   if (o.manifiesto) {
-    const claro = await abrir('manifiesto.json.enc');
-    const m = JSON.parse(new TextDecoder().decode(claro));
+    const m = await copia.manifiesto();
 
     console.log(`\nCopia ${m.cadencia} del ${m.fecha}`);
     console.log(`Empezada ${m.empezada}, terminada ${m.terminada}\n`);
     console.log('Tablas:');
-    for (const t of m.tablas.filter((x: { filas: number }) => x.filas > 0)) {
+    for (const t of m.tablas.filter((x) => x.filas > 0)) {
       console.log(`  ${t.tabla.padEnd(32)} ${String(t.filas).padStart(7)} filas  ${(t.bytes / 1024).toFixed(0)} kB`);
     }
-    const vacias = m.tablas.filter((x: { filas: number }) => x.filas === 0);
+    const vacias = m.tablas.filter((x) => x.filas === 0);
     if (vacias.length) console.log(`  (${vacias.length} tablas sin filas)`);
 
     console.log('\nFuera de la copia, a propósito:');
@@ -163,62 +241,10 @@ async function main() {
   if (o.tabla) {
     const tabla = String(o.tabla);
     const salida = String(o.salida ?? './copia-abierta');
+    const lineas = await copia.lineas(tabla);
+    if (lineas.length === 0) { console.error(`«${tabla}» no tiene filas en esta copia.`); process.exit(1); }
+
     await mkdir(salida, { recursive: true });
-
-    /*
-     * Las páginas las dice el MANIFIESTO, no lo que haya en la carpeta.
-     *
-     * Antes esto hacía un `readdir` y se tragaba todos los `.enc` que
-     * encontrase. Si una copia se repite el mismo día y la tabla ha encogido
-     * —o cambia el tamaño de página—, la copia nueva pisa las primeras
-     * páginas y las ÚLTIMAS DE LA VIEJA SE QUEDAN AHÍ. El lector las leía
-     * como datos buenos: filas de otra ejecución mezcladas con las de esta,
-     * y la marca COMPLETA diciendo que todo estaba en orden.
-     *
-     * El manifiesto va cifrado y autenticado junto con su ruta, así que es la
-     * única fuente fiable de qué páginas forman esta copia.
-     */
-    const m = JSON.parse(new TextDecoder().decode(await abrir('manifiesto.json.enc')));
-    const dice = (m.tablas ?? []).find((x: { tabla: string }) => x.tabla === tabla);
-    if (!dice) {
-      console.error(
-        `El manifiesto de esta copia no menciona la tabla «${tabla}».\n` +
-        '    Mira qué tablas lleva con:  --manifiesto',
-      );
-      process.exit(1);
-    }
-    if (dice.paginas === 0) { console.error(`«${tabla}» no tiene filas en esta copia.`); process.exit(1); }
-
-    const paginas = paginasDeclaradas(dice.paginas);
-    const enDisco = (await readdir(join(carpeta, tabla))).filter((f) => f.endsWith('.enc')).sort();
-    const sobran = enDisco.filter((f) => !paginas.includes(f));
-    if (sobran.length) {
-      console.error(
-        `⚠️  La carpeta de «${tabla}» tiene ${sobran.length} página(s) que esta copia NO declara:\n` +
-        `    ${sobran.join(', ')}\n` +
-        '    Son restos de una ejecución anterior. Se IGNORAN: el manifiesto manda.',
-      );
-    }
-
-    const lineas: string[] = [];
-    for (const pagina of paginas) {
-      const claro = await abrir(`${tabla}/${pagina}`);
-      lineas.push(...new TextDecoder().decode(claro).split('\n').filter(Boolean));
-    }
-
-    /*
-     * Y se cuentan. Si no salen las que dice el manifiesto, algo falta o
-     * sobra y NO se escribe nada: más vale quedarse sin el volcado y
-     * enterarse, que trabajar sobre datos a medias creyéndolos completos.
-     */
-    if (lineas.length !== dice.filas) {
-      console.error(
-        `El manifiesto dice ${dice.filas} filas de «${tabla}» y se han leído ${lineas.length}.\n` +
-        '    La copia está dañada o incompleta. No se escribe nada.',
-      );
-      process.exit(1);
-    }
-
     const destino = join(salida, `${tabla}.ndjson`);
     await writeFile(destino, lineas.join('\n') + '\n');
     console.log(`${lineas.length} filas → ${destino}`);

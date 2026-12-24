@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   FUERA, TABLAS, aNdjson, carpetaDe, rutaDeCompleta, rutaDePagina, rutaDelManifiesto,
-  selloDe, tablasDe, cuadra, filtroDespuesDe,
+  selloDe, tablasDe, cuadra, filtroDespuesDe, taparColumnas,
 } from './volcado.ts';
 
 describe('el catálogo de tablas', () => {
@@ -231,5 +231,16 @@ describe('si la cuenta es creíble', () => {
   });
   it('una tabla cortada en 1.000 filas no cuela por mucho que se mueva algo', () => {
     expect(cuadra(1000, 23817, 23820)).toBe(false);
+  });
+});
+
+describe('las contraseñas no salen, estén en la tabla que estén', () => {
+  it('la de arion_config va tapada en todas las copias', () => {
+    expect(TABLAS.find((t) => t.nombre === 'arion_config')!.tapar).toContain('password');
+  });
+  it('se vacía el valor pero la columna sigue, y no se toca el original', () => {
+    const fila = { id: 1, password: 'secreta' };
+    expect(taparColumnas([fila], ['password'])).toEqual([{ id: 1, password: '' }]);
+    expect(fila.password).toBe('secreta');
   });
 });

@@ -103,15 +103,16 @@ porque se cuenta con ellas: merece la pena mirar esto de vez en cuando.
 Esto es lo que lo separa de restaurar. Para contestar «qué pasó en marzo» no
 hay que machacar lo de hoy.
 
-Bájate la carpeta de la copia del cubo, **sin cambiarle el nombre**, y:
+Bájatela y ábrela. La clave se pide por teclado y no se ve: así no se queda
+en el historial. Hazlo en una terminal de verdad, no pegándola en un chat.
 
-    export COPIAS_CLAVE='...'
+    node scripts/bajar-copia.ts --carpeta copias/diaria/2026-12-24T0100
 
     # Qué lleva y qué no
-    node scripts/leer-copia.ts --carpeta ~/Descargas/2026-03-01 --manifiesto
+    node scripts/leer-copia.ts --carpeta copias-descargadas/diaria/2026-12-24T0100 --manifiesto
 
     # Las escalas de aquel día, en CSV para Excel
-    node scripts/leer-copia.ts --carpeta ~/Descargas/2026-03-01 \
+    node scripts/leer-copia.ts --carpeta copias-descargadas/diaria/2026-12-24T0100 \
         --tabla turnarounds --csv
 
 El lector **no sabe conectarse a Supabase**: no tiene el código para hacerlo.
@@ -123,6 +124,27 @@ la comprobación). Se arregla diciéndole cuál era:
 
     node scripts/leer-copia.ts --carpeta ~/Descargas/lo-de-marzo \
         --ruta-original copias/diaria/2026-03-01 --manifiesto
+
+## Restaurar, el día malo
+
+**Siempre en un proyecto de Supabase nuevo y vacío, nunca encima del que hay.**
+
+1. Crea el proyecto y pásale, en orden de nombre, todo `supabase/migrations/`.
+   Eso levanta las tablas, las políticas y las funciones.
+2. Baja la copia (arriba) y conviértela en SQL:
+
+       node scripts/restaurar-copia.ts --carpeta copias-descargadas/diaria/2026-12-24T0100
+
+3. Ejecútalo con `psql` contra el proyecto NUEVO. Va en una sola transacción:
+   o entra entero y cuadra con el manifiesto, o no entra nada.
+4. **Borra el `.sql`**: lleva los datos de la plantilla sin cifrar.
+5. A mano: la contraseña de ARION, las cuentas de acceso, las funciones de
+   `supabase/functions` y la tarea de `pg_cron` que sincroniza ARION cada 15
+   minutos (`sync-arion-every-15min`), que no está en las migraciones porque
+   lleva una credencial dentro.
+
+El SQL se protege solo: si donde lo ejecutas ya hay escalas o usuarios, se
+niega y no toca nada.
 
 ## Qué protege esto y qué no
 
@@ -144,6 +166,9 @@ la comprobación). Se arregla diciéndole cuál era:
   propia de Supabase, que es otra tarea pendiente.
 - **Las credenciales de ARION.** Una copia filtrada de hace dos años daría
   acceso a ARION. Se vuelven a escribir a mano al restaurar: es un minuto.
+  Son dos sitios: `arion_credentials`, que no se copia, y la columna `password`
+  de `arion_config`, que va vacía. **Las copias hechas antes de desplegar ese
+  cambio sí llevan la segunda**, cifrada.
 - **Las fotos.** Están en `v2avel-fotos` y en Storage. La copia guarda las
   rutas, no las imágenes.
 - **`scheduled_flights` en la diaria y la semanal.** Son 150 MB de los 215 de
@@ -166,7 +191,8 @@ pueda leer. Lo que hay en su lugar:
 
 ## Lo que falta por hacer
 
-**Probar una restauración de verdad.** Una copia que nunca se ha restaurado no
-se sabe si sirve. Hay que coger una, levantarla en un proyecto de Supabase
-aparte y comprobar que sale lo que tiene que salir. Es lo que más se salta
-todo el mundo y lo único que convierte una copia en un seguro.
+**Probar una restauración con una copia real.** El 24/12/2026 se ensayó el
+camino entero en local con datos inventados: 9.425 filas en 29 tablas, y las
+29 salieron iguales. Falta hacerlo con una copia de verdad, en un proyecto de
+Supabase aparte. Es lo que más se salta todo el mundo y lo único que convierte
+una copia en un seguro.
