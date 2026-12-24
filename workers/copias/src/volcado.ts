@@ -34,15 +34,12 @@ export interface Tabla {
    *  · La MEMORIA del Worker, 128 MB. Una página entra en memoria y además se
    *    cifra, así que ocupa el doble un instante. Las filas con JSONB gordo
    *    obligan a páginas cortas.
-   *  · Las PETICIONES EXTERNAS, 50 por ejecución en el plan gratuito (las
-   *    subidas a R2 no cuentan ahí: son servicio interno de Cloudflare y van
-   *    por otro cupo de 1.000). Cada página es una consulta a Supabase, así
-   *    que páginas cortas de más revientan la copia entera.
+   *  · Las PETICIONES EXTERNAS: cada página es una consulta a Supabase, y el
+   *    tope está en `[limits]` de wrangler.toml. En el plan gratuito eran 50 y
+   *    la copia moría con «Too many subrequests»; en el de pago sobra sitio.
    *
-   * La primera versión puso 1.000 en todo sin mirar el tamaño real de cada
-   * fila. `flight_cpm_data` tiene 23.781 filas: 24 páginas, 24 consultas ella
-   * sola, y la copia moría con «Too many subrequests». Los números de abajo
-   * salen de dividir el tamaño medido de cada tabla entre sus filas.
+   * Y por encima de 1.000 da igual lo que se ponga: es lo máximo que devuelve
+   * PostgREST por respuesta.
    */
   porPagina: number;
   /**
@@ -81,8 +78,14 @@ export const TABLAS: readonly Tabla[] = [
    * Va en la mensual y no en ninguna porque, aun siendo reproducible desde
    * ARION, si un día ARION deja de servir esa ventana no habría forma de
    * saber qué vuelos había. Doce fotos al año es un precio razonable por eso.
+   *
+   * De 400 en 400: medido el 24/12/2026, de 1.000 en 1.000 salían páginas de
+   * 15 MB, y cada página ocupa varias veces su tamaño mientras se lee y se
+   * cifra. Lo más grande que ha pasado de verdad son las de `turnarounds`, de
+   * unos 10 MB. Como sólo corre el día 1, un fallo aquí tardaría un mes en
+   * poder repetirse solo.
    */
-  { nombre: 'scheduled_flights', clave: 'id', en: SOLO_MENSUAL, porPagina: 1000 },
+  { nombre: 'scheduled_flights', clave: 'id', en: SOLO_MENSUAL, porPagina: 400 },
 
   { nombre: 'flight_cpm_data', clave: 'id', en: TODAS, porPagina: 5000 },
   { nombre: 'ac_load_sheet_data', clave: 'id', en: TODAS, porPagina: 1000 },

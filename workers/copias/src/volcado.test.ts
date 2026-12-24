@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import {
   FUERA, TABLAS, aNdjson, carpetaDe, rutaDeCompleta, rutaDePagina, rutaDelManifiesto,
@@ -51,22 +52,29 @@ describe('el catálogo de tablas', () => {
 
   it('ninguna copia se pasa del tope de consultas a Supabase', () => {
     /*
-     * 50 peticiones externas por ejecución en el plan gratuito. Cada página
-     * es una consulta. Con 1.000 en todas las tablas, `flight_cpm_data`
-     * gastaba 24 ella sola y la copia moría entera con «Too many
-     * subrequests»: no se vio hasta dispararla de verdad.
+     * El tope lo pone `[limits] subrequests` en wrangler.toml y se lee de ahí,
+     * para que cambiarlo en un sitio y no en el otro se note. En el plan
+     * gratuito eran 50 y la copia moría entera con «Too many subrequests»;
+     * desde el 23/12/2026 el plan es de pago.
      *
-     * Las filas son las medidas en producción el 23/12/2026. Si una tabla
-     * crece mucho, esta prueba avisa antes de que lo haga la copia.
+     * Las filas son las medidas en producción el 24/12/2026. Se pide que sobre
+     * sitio para crecer cuatro veces: si una tabla se dispara, esta prueba
+     * avisa antes de que lo haga la copia.
      */
+    const toml = readFileSync('workers/copias/wrangler.toml', 'utf8');
+    const tope = Number(/^subrequests\s*=\s*(\d+)/m.exec(toml)![1]);
+    const TOPE_DE_POSTGREST = 1000; // por respuesta, se pida lo que se pida
     const filas: Record<string, number> = {
-      turnarounds: 1595, scheduled_flights: 9660, flight_cpm_data: 23781,
-      equipment_activity_log: 1986, ac_load_sheet_data: 385, escala_meteo: 314,
+      turnarounds: 1598, scheduled_flights: 9748, flight_cpm_data: 23817,
+      equipment_activity_log: 2167, ac_load_sheet_data: 385, escala_meteo: 314,
     };
     for (const cadencia of ['diaria', 'semanal', 'mensual'] as const) {
-      const consultas = tablasDe(cadencia)
-        .reduce((s, t) => s + Math.max(1, Math.ceil((filas[t.nombre] ?? 1) / t.porPagina)), 0);
-      expect(consultas, `la copia ${cadencia} hace ${consultas} consultas`).toBeLessThan(50);
+      const consultas = tablasDe(cadencia).reduce((s, t) => {
+        const paginas = Math.ceil((filas[t.nombre] ?? 1) / Math.min(t.porPagina, TOPE_DE_POSTGREST));
+        // Con más de una página hay otra consulta al final: «¿queda algo?».
+        return s + (paginas > 1 ? paginas + 1 : 1);
+      }, 0);
+      expect(consultas * 4, `la copia ${cadencia} hace ${consultas} consultas`).toBeLessThan(tope);
     }
   });
 });
@@ -243,4 +251,9 @@ describe('las contraseñas no salen, estén en la tabla que estén', () => {
     expect(taparColumnas([fila], ['password'])).toEqual([{ id: 1, password: '' }]);
     expect(fila.password).toBe('secreta');
   });
+});
+
+it('scheduled_flights va en páginas que caben en la memoria del Worker', () => {
+  // ~14 KB por fila de media: a 1.000 eran 15 MB por página, a 400 unos 6.
+  expect(TABLAS.find((t) => t.nombre === 'scheduled_flights')!.porPagina).toBeLessThanOrEqual(400);
 });
