@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { pedirClave } from './pedir-clave.ts';
+import { pedirClave, limpiarTecleado } from './pedir-clave.ts';
 
 afterEach(() => { delete process.env.COPIAS_CLAVE; vi.restoreAllMocks(); });
 
@@ -38,5 +38,26 @@ describe('de dónde sale la clave de las copias', () => {
     const preguntar = vi.fn(async () => 'TECLEADA');
     expect(await pedirClave({ clave: '' }, preguntar)).toBe('TECLEADA');
     expect(await pedirClave({ clave: true }, preguntar)).toBe('TECLEADA');
+  });
+});
+
+describe('lo que se cuela al pegar', () => {
+  const CLAVE = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA+/8=';
+
+  it.each([
+    ['tal cual', CLAVE],
+    ['envuelta por la terminal', `\x1b[200~${CLAVE}\x1b[201~`],
+    ['con espacio de no separación', `${CLAVE}\u00a0`],
+    ['entre comillas', `"${CLAVE}"`],
+  ])('%s, llega la clave limpia', (_caso, pegado) => {
+    expect(limpiarTecleado(pegado)).toBe(CLAVE);
+  });
+
+  it('dice cuántos caracteres llegaron, pero nunca cuáles', async () => {
+    const aviso = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await pedirClave({}, async () => `\x1b[200~${CLAVE}\x1b[201~`);
+    const dicho = aviso.mock.calls.flat().join(' ');
+    expect(dicho).toContain(String(CLAVE.length));
+    expect(dicho).not.toContain(CLAVE);
   });
 });

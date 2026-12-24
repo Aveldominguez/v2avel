@@ -18,6 +18,22 @@
  * punto del sistema sin red debajo.
  */
 
+/**
+ * Quita lo que se cuela al PEGAR y no es parte de la clave.
+ *
+ * Muchas terminales envuelven lo pegado en `ESC[200~ … ESC[201~`. Como no se ve
+ * nada al teclear, quien pega no tiene forma de saber que su clave llegó con
+ * diez caracteres de más. También se quitan espacios (el de no separación
+ * incluido) y las comillas de alrededor: ninguno existe en base64.
+ */
+export function limpiarTecleado(texto: string): string {
+  return texto
+    // eslint-disable-next-line no-control-regex
+    .replace(/\x1b\[[0-9;]*[~A-Za-z]/g, '')
+    .replace(/\s/g, '')
+    .replace(/^["'«“]+|["'»”]+$/g, '');
+}
+
 /** Pregunta algo por teclado sin que se vea lo tecleado. */
 export async function preguntarOculto(aviso: string): Promise<string> {
   const entrada = process.stdin;
@@ -33,7 +49,7 @@ export async function preguntarOculto(aviso: string): Promise<string> {
   entrada.resume();
 
   return await new Promise<string>((listo, falla) => {
-    let texto = '';
+    const bytes: number[] = [];
     const acabar = (fn: () => void) => {
       entrada.setRawMode(false);
       entrada.pause();
@@ -44,9 +60,9 @@ export async function preguntarOculto(aviso: string): Promise<string> {
     const alTeclear = (trozo: Buffer) => {
       for (const byte of trozo) {
         if (byte === 3) { acabar(() => falla(new Error('Cancelado.'))); return; }   // Ctrl-C
-        if (byte === 13 || byte === 10) { acabar(() => listo(texto)); return; }     // Intro
-        if (byte === 127 || byte === 8) { texto = texto.slice(0, -1); continue; }   // Borrar
-        if (byte >= 32) texto += String.fromCharCode(byte);
+        if (byte === 13 || byte === 10) { acabar(() => listo(Buffer.from(bytes).toString('utf8'))); return; } // Intro
+        if (byte === 127 || byte === 8) { bytes.pop(); continue; }   // Borrar
+        bytes.push(byte);
       }
     };
     entrada.on('data', alTeclear);
@@ -70,5 +86,9 @@ export async function pedirClave(
     return o.clave;
   }
   if (process.env.COPIAS_CLAVE) return process.env.COPIAS_CLAVE;
-  return (await preguntar('Clave de las copias (no se verá al teclear): ')).trim();
+  const clave = limpiarTecleado(await preguntar('Clave de las copias (no se verá al teclear): '));
+  // Sólo el largo, nunca el contenido: basta para distinguir «no se pegó nada»
+  // de «se pegó otra cosa», que a ciegas son el mismo fallo.
+  console.error(`(recibidos ${clave.length} caracteres; una clave de copias tiene 44)`);
+  return clave;
 }
