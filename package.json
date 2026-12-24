@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check:hooks": "! eslint src 2>&1 | grep -q react-hooks/rules-of-hooks",
-    "check": "tsc --noEmit -p tsconfig.app.json && npm run check:hooks && vitest run",
+    "check:tipos": "tsc --noEmit -p tsconfig.app.json && tsc -p workers/tsconfig.json && tsc -p scripts/tsconfig.json",
+    "check": "npm run check:tipos && npm run check:hooks && vitest run",
     "version:subir": "node scripts/subir-version.mjs"
   },
   "dependencies": {
@@ -72,6 +73,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@eslint/js": "^9.32.0",
     "@tailwindcss/typography": "^0.5.16",
     "@testing-library/jest-dom": "^6.6.0",
