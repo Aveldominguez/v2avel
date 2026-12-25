@@ -10,15 +10,14 @@ import {
   describir,
   empujarLaVentana,
   rehacerElArbol,
-  tocaRecargar,
   sePuedeMedir,
-  ultimaRecarga,
+  ponerCartel,
   vigilarVentanaRota,
   CADA_MS,
-  RECARGA_TRAS_MS,
-  DESCANSO_DE_RECARGA_MS,
+  CARTEL_TRAS_MS,
+  INTENTOS_MAXIMOS,
   AVISAR_CADA_MS,
-  CLAVE_RECARGA,
+  ID_CARTEL,
 } from './ventanaRota';
 
 vi.mock('@/lib/diario', () => ({ anotar: vi.fn() }));
@@ -167,9 +166,8 @@ describe('vigilarVentanaRota', () => {
     vi.advanceTimersByTime(CADA_MS * 25);
     parar();
 
-    // 25 s rota: el primero y dos más. Nunca uno por segundo.
-    expect(w.scrollTo.mock.calls.length).toBeLessThanOrEqual(3);
-    expect(w.scrollTo.mock.calls.length).toBeGreaterThanOrEqual(2);
+    // 25 s rota: el primero y otro. Nunca uno por segundo.
+    expect(w.scrollTo.mock.calls.length).toBe(2);
   });
 
   it('cuenta cuándo se recuperó y con cuántos empujones', () => {
@@ -245,49 +243,10 @@ describe('rehacerElArbol', () => {
   });
 });
 
-describe('tocaRecargar', () => {
-  beforeEach(() => {
-    localStorage.removeItem(CLAVE_RECARGA);
-  });
-
-  it('no recarga mientras no lleve el minuto rota', () => {
-    expect(tocaRecargar(1000, 1000 + RECARGA_TRAS_MS - 1, null)).toBe(false);
-  });
-
-  it('recarga al cumplirse el minuto', () => {
-    expect(tocaRecargar(1000, 1000 + RECARGA_TRAS_MS, null)).toBe(true);
-  });
-
-  it('con la ventana sana no recarga nunca', () => {
-    expect(tocaRecargar(0, 9_999_999, null)).toBe(false);
-  });
-
-  it('no recarga dos veces seguidas por lo mismo', () => {
-    const ahora = 1_000_000;
-    expect(tocaRecargar(ahora - RECARGA_TRAS_MS, ahora, ahora - 60_000)).toBe(false);
-  });
-
-  it('pasado el descanso vuelve a poder recargar', () => {
-    const ahora = 10_000_000;
-    expect(
-      tocaRecargar(ahora - RECARGA_TRAS_MS, ahora, ahora - DESCANSO_DE_RECARGA_MS - 1),
-    ).toBe(true);
-  });
-
-  it('ultimaRecarga lee lo apuntado y descarta la basura', () => {
-    expect(ultimaRecarga()).toBeNull();
-    localStorage.setItem(CLAVE_RECARGA, '1766221234567');
-    expect(ultimaRecarga()).toBe(1766221234567);
-    localStorage.setItem(CLAVE_RECARGA, 'manzanas');
-    expect(ultimaRecarga()).toBeNull();
-  });
-});
-
-describe('los tres escalones, de principio a fin', () => {
+describe('los intentos, de principio a fin', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.mocked(anotar).mockClear();
-    localStorage.removeItem(CLAVE_RECARGA);
     const raiz = document.createElement('div');
     raiz.id = 'root';
     document.body.appendChild(raiz);
@@ -330,63 +289,6 @@ describe('los tres escalones, de principio a fin', () => {
     expect(bloqueos[1][1]).toContain('empujón');
   });
 
-  it('al minuto roto recarga, y lo deja apuntado', () => {
-    const w = ventanaFalsa(-33554432);
-    const parar = vigilarVentanaRota(w);
-    vi.advanceTimersByTime(RECARGA_TRAS_MS + CADA_MS);
-    parar();
-
-    expect(w.location.reload).toHaveBeenCalledTimes(1);
-    expect(ultimaRecarga()).not.toBeNull();
-    const bloqueos = vi.mocked(anotar).mock.calls.filter((c) => c[0] === 'bloqueo');
-    expect(bloqueos.some((c) => String(c[1]).includes('se recarga la app'))).toBe(true);
-  });
-
-  it('si la ventana vuelve antes del minuto, no recarga', () => {
-    const w = ventanaFalsa(-33554432);
-    const parar = vigilarVentanaRota(w);
-    vi.advanceTimersByTime(CADA_MS * 10);
-    w.innerHeight = 894;
-    vi.advanceTimersByTime(RECARGA_TRAS_MS);
-    parar();
-
-    expect(w.location.reload).not.toHaveBeenCalled();
-  });
-
-  it('no se recarga en bucle: la segunda vez seguida se aguanta', () => {
-    const w = ventanaFalsa(-33554432);
-    const parar = vigilarVentanaRota(w);
-    vi.advanceTimersByTime(RECARGA_TRAS_MS + CADA_MS);
-    parar();
-    expect(w.location.reload).toHaveBeenCalledTimes(1);
-
-    const otra = ventanaFalsa(-33554432);
-    const parar2 = vigilarVentanaRota(otra);
-    vi.advanceTimersByTime(RECARGA_TRAS_MS + CADA_MS);
-    parar2();
-    expect(otra.location.reload).not.toHaveBeenCalled();
-  });
-
-  it('al arrancar tras una recarga automática lo cuenta', () => {
-    localStorage.setItem(CLAVE_RECARGA, String(Date.now() - 5000));
-    const w = ventanaFalsa(894);
-    const parar = vigilarVentanaRota(w);
-    parar();
-
-    const avisos = vi.mocked(anotar).mock.calls.filter((c) => c[0] === 'aviso');
-    expect(avisos).toHaveLength(1);
-    expect(avisos[0][1]).toContain('recarga automática');
-  });
-
-  it('una recarga vieja no se cuenta como si fuera de ahora', () => {
-    localStorage.setItem(CLAVE_RECARGA, String(Date.now() - 60 * 60_000));
-    const w = ventanaFalsa(894);
-    const parar = vigilarVentanaRota(w);
-    parar();
-
-    expect(anotar).not.toHaveBeenCalled();
-  });
-
   it('el segundo empujón ya rehace el árbol', () => {
     const raiz = document.getElementById('root')!;
     raiz.style.display = 'block';
@@ -420,7 +322,6 @@ describe('el caso del 21/12: la app oculta no se mide', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.mocked(anotar).mockClear();
-    localStorage.removeItem(CLAVE_RECARGA);
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -465,7 +366,7 @@ describe('el caso del 21/12: la app oculta no se mide', () => {
     ocultar(true);
     const w = ventanaFalsa(SATURADO);
     const parar = vigilarVentanaRota(w);
-    vi.advanceTimersByTime(RECARGA_TRAS_MS * 3);
+    vi.advanceTimersByTime(60_000 * 3);
     parar();
 
     expect(anotar).not.toHaveBeenCalled();
@@ -476,11 +377,10 @@ describe('el caso del 21/12: la app oculta no se mide', () => {
     ocultar(true);
     const w = ventanaFalsa(SATURADO);
     const parar = vigilarVentanaRota(w);
-    vi.advanceTimersByTime(RECARGA_TRAS_MS * 5);
+    vi.advanceTimersByTime(60_000 * 5);
     parar();
 
     expect(w.location.reload).not.toHaveBeenCalled();
-    expect(ultimaRecarga()).toBeNull();
   });
 
   it('al volver a la vista, si de verdad sigue rota, entonces sí se apunta', () => {
@@ -546,7 +446,7 @@ describe('el caso del 21/12: la app oculta no se mide', () => {
     expect(anotar).not.toHaveBeenCalled();
   });
 
-  it('el reloj del episodio empieza de cero al despertar, no arrastra el sueño', () => {
+  it('el reloj del cartel empieza de cero al despertar, no arrastra el sueño', () => {
     ocultar(false);
     const w = ventanaFalsa(SATURADO);
     const parar = vigilarVentanaRota(w);
@@ -555,15 +455,92 @@ describe('el caso del 21/12: la app oculta no se mide', () => {
     // Media hora en el bolsillo, todavía rota.
     ocultar(true);
     vi.advanceTimersByTime(30 * 60_000);
-    expect(w.location.reload).not.toHaveBeenCalled();
+    expect(document.getElementById(ID_CARTEL)).toBeNull();
 
-    // Despierta: debe volver a esperar el minuto entero antes de recargar.
     ocultar(false);
-    vi.advanceTimersByTime(RECARGA_TRAS_MS - CADA_MS * 2);
-    expect(w.location.reload).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(CARTEL_TRAS_MS - CADA_MS);
+    expect(document.getElementById(ID_CARTEL)).toBeNull();
 
     vi.advanceTimersByTime(CADA_MS * 3);
+    expect(document.getElementById(ID_CARTEL)).not.toBeNull();
     parar();
-    expect(w.location.reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * Lo del 25/12/2026 a las 19:34, vuelo W46671: quince empujones y una recarga
+ * que no movieron el alto ni un píxel, y que el agente vio como una app que
+ * «se reiniciaba constantemente».
+ */
+describe('el caso del 25/12: ni reinicios ni silencio', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.mocked(anotar).mockClear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    document.getElementById(ID_CARTEL)?.remove();
+  });
+
+  const ventanaFalsa = (alto: number) => ({
+    innerHeight: alto,
+    innerWidth: 440,
+    screen: { height: 956 },
+    visualViewport: undefined,
+    document,
+    location: { reload: vi.fn() },
+    setInterval: globalThis.setInterval.bind(globalThis),
+    clearInterval: globalThis.clearInterval.bind(globalThis),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    scrollTo: vi.fn(),
+    requestAnimationFrame: vi.fn(),
+  }) as unknown as Window & {
+    innerHeight: number;
+    scrollTo: ReturnType<typeof vi.fn>;
+    location: { reload: ReturnType<typeof vi.fn> };
+  };
+
+  it('en diez minutos rota no recarga nunca y sólo empuja dos veces', () => {
+    const w = ventanaFalsa(-62);
+    const parar = vigilarVentanaRota(w);
+    vi.advanceTimersByTime(10 * 60_000);
+    parar();
+
+    expect(w.location.reload).not.toHaveBeenCalled();
+    expect(w.scrollTo).toHaveBeenCalledTimes(INTENTOS_MAXIMOS);
+  });
+
+  it('a los pocos segundos dice qué hacer, y una sola vez', () => {
+    const w = ventanaFalsa(-62);
+    const parar = vigilarVentanaRota(w);
+    vi.advanceTimersByTime(CADA_MS * 3);
+    expect(document.getElementById(ID_CARTEL)).toBeNull();
+
+    vi.advanceTimersByTime(60_000);
+    expect(document.querySelectorAll(`#${ID_CARTEL}`)).toHaveLength(1);
+    expect(document.getElementById(ID_CARTEL)!.textContent).toContain('Cierra la app');
+    const veces = vi.mocked(anotar).mock.calls.filter((c) => String(c[1]).includes('cartel'));
+    expect(veces).toHaveLength(1);
+    parar();
+  });
+
+  it('si la ventana vuelve, el cartel se va', () => {
+    const w = ventanaFalsa(-62);
+    const parar = vigilarVentanaRota(w);
+    vi.advanceTimersByTime(CARTEL_TRAS_MS + CADA_MS * 2);
+    expect(document.getElementById(ID_CARTEL)).not.toBeNull();
+
+    w.innerHeight = 894;
+    vi.advanceTimersByTime(CADA_MS);
+    expect(document.getElementById(ID_CARTEL)).toBeNull();
+    parar();
+  });
+
+  it('el alto del cartel sale de la pantalla, no de la ventana rota', () => {
+    ponerCartel(ventanaFalsa(-62));
+    const c = document.getElementById(ID_CARTEL)!;
+    expect(c.style.height).toBe('956px');
+    expect(c.style.width).toBe('440px');
   });
 });

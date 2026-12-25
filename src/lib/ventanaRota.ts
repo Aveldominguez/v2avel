@@ -37,7 +37,7 @@
  * suave (soltar foco, subir, tocar la etiqueta viewport) no saca a WebKit de
  * una unidad de maquetación saturada.
  *
- * De ahí los tres escalones de ahora:
+ * De ahí los tres escalones que se pusieron (el 3 ya no está, ver el 25/12):
  *
  *  1. El empujón suave de siempre.
  *  2. Rehacer el árbol de pintado: esconder `#root` y devolverlo. Eso tira la
@@ -83,6 +83,27 @@
  *
  * Lo que se pierde: un bloqueo real que empiece y se quede dormido deja de
  * contarse. No importa. Para estorbar hay que estar mirando.
+ *
+ * 25/12/2026, 19:34:01, W46671. EL REMEDIO ERA PEOR QUE LA ENFERMEDAD.
+ *
+ * La ventana se rompió al pasar a segundo plano (19:31:23) y al volver seguía
+ * rota. Los escalones 2 y 3 se estrenaron de verdad, y esto hicieron:
+ *
+ *  - Catorce o quince empujones, uno cada 10 s, sin mover el alto ni un
+ *    píxel. Y no eran gratis: esconder y devolver `#root` y saltar arriba se
+ *    ve en el móvil como una app que se reinicia sola. El agente lo contó
+ *    así: «la pantalla se reiniciaba constantemente y seguía sin responder».
+ *  - La recarga del minuto. La página nueva midió -62px desde el primer
+ *    instante: lo roto no es la página, es la ventana que le da iOS, y
+ *    recargar no la cambia.
+ *
+ * Lo que la arregló, como el 18/12 y las dos veces del 20/12 en que quedó
+ * apuntado, fue cerrar la app del todo y abrirla. Eso una web no puede
+ * hacerlo sola, pero sí puede DECIRLO: el 25/12 se perdieron tres minutos con
+ * el avión en puerta, y el 20/12 trece, por no saber que había que cerrarla.
+ *
+ * Desde ahora: dos intentos discretos como mucho, NINGUNA recarga, y a los
+ * cinco segundos un cartel que dice qué hacer.
  */
 import { anotar } from '@/lib/diario';
 
@@ -96,16 +117,16 @@ export interface Medidas {
 export const CADA_MS = 1000;
 /** No se insiste más seguido que esto, por si el apaño no sirve de nada. */
 export const ESPERA_ENTRE_INTENTOS_MS = 10_000;
-/** A partir del segundo intento se rehace el árbol, no sólo se empuja. */
+/** Al segundo intento se rehace el árbol, no sólo se empuja. */
 export const INTENTO_DEL_ARBOL = 2;
-/** Un minuto rota es que no vuelve sola: se recarga. */
-export const RECARGA_TRAS_MS = 60_000;
+/** Y ahí se acaba. Insistir no ha servido nunca y se ve como un reinicio. */
+export const INTENTOS_MAXIMOS = 2;
+/** Cuánto tiempo rota Y A LA VISTA antes de enseñar el cartel. */
+export const CARTEL_TRAS_MS = 5_000;
 /** Mientras siga rota, dejar rastro de vez en cuando. */
 export const AVISAR_CADA_MS = 30_000;
-/** No se recarga dos veces seguidas por lo mismo. */
-export const DESCANSO_DE_RECARGA_MS = 10 * 60_000;
-/** Dónde queda apuntada la última recarga automática. */
-export const CLAVE_RECARGA = 'v2avel.ventana.recargada';
+/** El cartel cuelga del `body`, fuera de `#root`: React no lo toca. */
+export const ID_CARTEL = 'ventana-rota';
 
 export const medir = (w: Window): Medidas => ({
   alto: w.innerHeight,
@@ -138,35 +159,43 @@ export const describir = (m: Medidas): string =>
   `${m.ancho}x${m.alto}px (visible ${m.altoVisible}px)`;
 
 /**
- * ¿Toca recargar ya?
+ * El cartel: qué ha pasado y qué hacer.
  *
- * Pura, para poder probarla: lleva rota el tiempo suficiente y no venimos de
- * una recarga reciente por lo mismo.
+ * Las medidas van en píxeles sacados de `screen`, no en porcentajes ni con
+ * `inset: 0`: con la ventana a -62px cualquier medida que dependa de ella
+ * daría un cartel sin alto. Y no lleva botón, porque no se podría pulsar.
  */
-export const tocaRecargar = (
-  rotaDesde: number,
-  ahora: number,
-  ultimaRecarga: number | null,
-): boolean => {
-  if (!rotaDesde || ahora - rotaDesde < RECARGA_TRAS_MS) return false;
-  if (ultimaRecarga && ahora - ultimaRecarga < DESCANSO_DE_RECARGA_MS) return false;
-  return true;
-};
-
-/** Cuándo fue la última recarga automática, o null si no hay ninguna. */
-export function ultimaRecarga(): number | null {
+export function ponerCartel(w: Window = window): void {
+  const d = w.document;
   try {
-    const crudo = localStorage.getItem(CLAVE_RECARGA);
-    if (!crudo) return null;
-    const n = Number(crudo);
-    return Number.isFinite(n) && n > 0 ? n : null;
-  } catch {
-    return null;
-  }
+    if (d.getElementById(ID_CARTEL)) return;
+    const alto = Math.max(w.screen?.height ?? 0, 600);
+    const ancho = Math.max(w.innerWidth, 300);
+    const c = d.createElement('div');
+    c.id = ID_CARTEL;
+    c.setAttribute('role', 'alert');
+    c.style.cssText =
+      `position:fixed;top:0;left:0;width:${ancho}px;height:${alto}px;z-index:2147483647;` +
+      'box-sizing:border-box;padding:96px 28px 28px;background:#7f1d1d;color:#fff;' +
+      'font-family:system-ui,-apple-system,sans-serif;font-size:18px;line-height:1.45;';
+    const poner = (etiqueta: string, texto: string, estilo: string) => {
+      const e = d.createElement(etiqueta);
+      e.textContent = texto;
+      e.style.cssText = estilo;
+      c.appendChild(e);
+    };
+    poner('div', 'Cierra la app y vuelve a abrirla', 'font-size:28px;font-weight:700;line-height:1.2;margin-bottom:16px');
+    poner('div', 'El iPhone ha dejado la pantalla sin responder a los toques. Esperar no lo arregla.', 'margin-bottom:20px');
+    poner('div', '1. Desliza desde abajo hasta el centro y mantén.', 'margin-bottom:8px');
+    poner('div', '2. Desliza Control Rampa hacia arriba para cerrarla.', 'margin-bottom:8px');
+    poner('div', '3. Ábrela otra vez desde su icono.', 'margin-bottom:20px');
+    poner('div', 'Lo que has escrito está guardado en este móvil.', 'font-weight:700');
+    d.body.appendChild(c);
+  } catch { /* sin cartel, pero sin romper nada más */ }
 }
 
-function apuntarRecarga(cuando: number): void {
-  try { localStorage.setItem(CLAVE_RECARGA, String(cuando)); } catch { /* almacén lleno */ }
+export function quitarCartel(w: Window = window): void {
+  try { w.document.getElementById(ID_CARTEL)?.remove(); } catch { /* ya no está */ }
 }
 
 /**
@@ -209,7 +238,7 @@ export function rehacerElArbol(w: Window = window): void {
  *  3. Tocar la etiqueta `viewport` y devolverla: es lo que obliga a WebKit a
  *     recalcular la ventana desde cero.
  *  4. Pedir una maquetación de verdad leyendo `offsetHeight`.
- *  5. Del segundo intento en adelante, rehacer el árbol entero.
+ *  5. En el segundo intento, que es el último, rehacer el árbol entero.
  *
  * Todo va envuelto: esto corre justo cuando algo ya ha ido mal, y una
  * excepción aquí dejaría la app sin su única salida.
@@ -247,22 +276,18 @@ export function empujarLaVentana(w: Window = window, intento = 1): void {
 export function vigilarVentanaRota(w: Window = window): () => void {
   if (typeof document === 'undefined') return () => undefined;
 
-  // Si venimos de una recarga automática, que quede dicho en el diario: sin
-  // esta línea, al leer el informe la recarga parece un arranque cualquiera.
-  const anterior = ultimaRecarga();
-  if (anterior && Date.now() - anterior < 2 * 60_000) {
-    anotar(
-      'aviso',
-      'esta sesión viene de una recarga automática: la ventana se había ' +
-        'quedado imposible y no volvía',
-    );
-  }
-
   /** Cuándo empezó el episodio en curso, o 0 si la ventana está sana. */
   let rotaDesde = 0;
   let ultimoIntento = 0;
   let ultimoAviso = 0;
   let intentos = 0;
+  /**
+   * Cuánto lleva rota DELANTE del agente. No vale restar horas: al dormirse
+   * la app los relojes se paran, y el 20/12 salieron 167 s «rota» en los que
+   * sólo hubo dos miradas.
+   */
+  let aLaVista = 0;
+  let ultimaMirada = 0;
 
   const mirar = () => {
     // Lo primero: si la app no está a la vista, no hay medida de la que fiarse
@@ -281,6 +306,7 @@ export function vigilarVentanaRota(w: Window = window): () => void {
         intentos = 0;
         ultimoAviso = 0;
         ultimoIntento = 0;
+        aLaVista = 0;
       }
       return;
     }
@@ -288,6 +314,9 @@ export function vigilarVentanaRota(w: Window = window): () => void {
     const m = medir(w);
 
     if (!ventanaImposible(m)) {
+      // Fuera del episodio a propósito: el cartel puede venir de antes de
+      // pasar por segundo plano, y volver ya con la ventana sana.
+      quitarCartel(w);
       if (rotaDesde) {
         const seg = Math.round((Date.now() - rotaDesde) / 1000);
         anotar(
@@ -298,6 +327,8 @@ export function vigilarVentanaRota(w: Window = window): () => void {
         rotaDesde = 0;
         intentos = 0;
         ultimoAviso = 0;
+        ultimoIntento = 0;
+        aLaVista = 0;
       }
       return;
     }
@@ -306,6 +337,7 @@ export function vigilarVentanaRota(w: Window = window): () => void {
     if (!rotaDesde) {
       rotaDesde = ahora;
       ultimoAviso = ahora;
+      ultimaMirada = ahora;
       anotar(
         'bloqueo',
         `la ventana se quedó en ${describir(m)} — imposible: no hay superficie ` +
@@ -323,18 +355,15 @@ export function vigilarVentanaRota(w: Window = window): () => void {
       );
     }
 
-    if (tocaRecargar(rotaDesde, ahora, ultimaRecarga())) {
-      const seg = Math.round((ahora - rotaDesde) / 1000);
-      anotar(
-        'bloqueo',
-        `la ventana lleva ${seg} s rota y ${intentos} empujón(es) sin volver: ` +
-          'se recarga la app. Lo escrito ya está guardado.',
-      );
-      apuntarRecarga(ahora);
-      try { w.location.reload(); } catch { /* sin location */ }
-      return;
+    const antes = aLaVista;
+    aLaVista += Math.min(ahora - ultimaMirada, CADA_MS * 2);
+    ultimaMirada = ahora;
+    if (antes < CARTEL_TRAS_MS && aLaVista >= CARTEL_TRAS_MS) {
+      ponerCartel(w);
+      anotar('aviso', 'se enseña el cartel de cerrar y volver a abrir la app');
     }
 
+    if (intentos >= INTENTOS_MAXIMOS) return;
     if (ahora - ultimoIntento < ESPERA_ENTRE_INTENTOS_MS) return;
     ultimoIntento = ahora;
     intentos += 1;
@@ -351,6 +380,7 @@ export function vigilarVentanaRota(w: Window = window): () => void {
   d.addEventListener('visibilitychange', mirar);
 
   return () => {
+    quitarCartel(w);
     w.clearInterval(t);
     w.removeEventListener('resize', mirar);
     w.removeEventListener('pageshow', mirar);
