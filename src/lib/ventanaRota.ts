@@ -105,7 +105,7 @@
  * Desde ahora: dos intentos discretos como mucho, NINGUNA recarga, y a los
  * cinco segundos un cartel que dice qué hacer.
  *
- * 25/12/2026, más tarde. LA CAUSA MÁS PROBABLE, Y ERA NUESTRA.
+ * 25/12/2026, más tarde. LA CAUSA, Y ERA NUESTRA.
  *
  * `index.html` llevaba `interactive-widget=resizes-content` desde agosto. iOS
  * lo ignoraba, hasta que Safari 27.3 (14/12/2026) empezó a cumplirlo. En
@@ -115,9 +115,14 @@
  *
  * Con un teclado que llegue al borde de arriba, el alto es 0 exacto: el
  * «440x0px» del 20/12. Y el marco del teclado vive en el proceso de la app,
- * no en la página: por eso recargar daba otra vez -62px y cerrarla no. Lo que
- * no se ha visto en directo es QUÉ aviso de teclado llega así; la sospecha es
- * el del código de desbloqueo.
+ * no en la página: por eso recargar daba otra vez -62px y cerrarla no.
+ *
+ * Reproducido en el simulador de iOS 27.3 mandando a un WKWebView un aviso de
+ * teclado a pantalla completa: con la etiqueta vieja, -62px, `elementFromPoint`
+ * nulo, y sigue así tras recargar; sin ella, 894px y los toques llegan. En iOS
+ * 26.3 no pasa con ninguna. Lo que no se ha visto en directo es QUÉ aviso de
+ * teclado llega así en un móvil de verdad; la sospecha es el del código de
+ * desbloqueo.
  *
  * Sin esa palabra en la etiqueta, esa cuenta no se hace. Se quitó en iPhone y
  * se deja en Android. Esto se queda de red por si hubiera otro camino.
@@ -160,11 +165,16 @@ export const medir = (w: Window): Medidas => ({
 /**
  * ¿Es una ventana imposible?
  *
- * Cero o menos. Con el teclado abierto la ventana se encoge, y eso es normal;
- * lo que no existe en una ventana sana es que no quede nada.
+ * Cero o menos de alto o de ancho. Con el teclado abierto la ventana se
+ * encoge, y eso es normal; lo que no existe en una ventana sana es que no
+ * quede nada.
+ *
+ * `altoVisible` NO cuenta, y se comprobó en iOS 27.3: sin `resizes-content`,
+ * el mismo aviso de teclado deja `visualViewport` en -62px pero la ventana en
+ * 894px y los toques llegan. Contarlo taparía con el cartel una app que
+ * funciona.
  */
-export const ventanaImposible = (m: Medidas): boolean =>
-  m.alto <= 0 || m.altoVisible <= 0 || m.ancho <= 0;
+export const ventanaImposible = (m: Medidas): boolean => m.alto <= 0 || m.ancho <= 0;
 
 /**
  * ¿Se puede uno fiar ahora mismo de lo que mida la ventana?

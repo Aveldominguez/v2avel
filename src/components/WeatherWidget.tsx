@@ -112,7 +112,9 @@ export function WeatherWidget({ compact = false }: WeatherWidgetProps) {
     const mirar = () => {
       // Más de 150 px de diferencia entre lo visible y la ventana sólo lo
       // produce el teclado; las barras del navegador no llegan a tanto.
-      setTecladoAbierto(window.innerHeight - vv.height > 150)
+      // Cero o menos no es un teclado: es iOS con la medida estropeada al
+      // desbloquear, y el dock se quedaría escondido (ver ventanaRota.ts).
+      setTecladoAbierto(vv.height > 0 && window.innerHeight - vv.height > 150)
     }
     mirar()
     vv.addEventListener('resize', mirar)

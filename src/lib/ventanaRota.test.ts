@@ -43,6 +43,10 @@ describe('ventanaImposible', () => {
     expect(ventanaImposible({ alto: 0, altoVisible: 0, ancho: 393 })).toBe(true);
   });
 
+  it('sólo lo visible estropeado NO lo es: en iOS 27.3 los toques llegan', () => {
+    expect(ventanaImposible({ alto: 894, altoVisible: -62, ancho: 440 })).toBe(false);
+  });
+
   it('un ancho de cero cuenta igual', () => {
     expect(ventanaImposible({ alto: 894, altoVisible: 894, ancho: 0 })).toBe(true);
   });
