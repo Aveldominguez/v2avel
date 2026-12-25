@@ -104,6 +104,23 @@
  *
  * Desde ahora: dos intentos discretos como mucho, NINGUNA recarga, y a los
  * cinco segundos un cartel que dice qué hacer.
+ *
+ * 25/12/2026, más tarde. LA CAUSA MÁS PROBABLE, Y ERA NUESTRA.
+ *
+ * `index.html` llevaba `interactive-widget=resizes-content` desde agosto. iOS
+ * lo ignoraba, hasta que Safari 27.3 (14/12/2026) empezó a cumplirlo. En
+ * WebKit, `-[WKWebView _sizeResizedByInteractiveWidget:]` hace:
+ *
+ *   alto = max(0, min(alto, borde de arriba del teclado - margen de arriba))
+ *
+ * Con un teclado que llegue al borde de arriba, el alto es 0 exacto: el
+ * «440x0px» del 20/12. Y el marco del teclado vive en el proceso de la app,
+ * no en la página: por eso recargar daba otra vez -62px y cerrarla no. Lo que
+ * no se ha visto en directo es QUÉ aviso de teclado llega así; la sospecha es
+ * el del código de desbloqueo.
+ *
+ * Sin esa palabra en la etiqueta, esa cuenta no se hace. Se quitó en iPhone y
+ * se deja en Android. Esto se queda de red por si hubiera otro camino.
  */
 import { anotar } from '@/lib/diario';
 
@@ -125,6 +142,12 @@ export const INTENTOS_MAXIMOS = 2;
 export const CARTEL_TRAS_MS = 5_000;
 /** Mientras siga rota, dejar rastro de vez en cuando. */
 export const AVISAR_CADA_MS = 30_000;
+/**
+ * Cuánto se deja puesta la etiqueta cambiada. Un fotograma no basta: iOS sólo
+ * se entera al recibir la maquetación, y si la etiqueta ya ha vuelto no ve
+ * ningún cambio.
+ */
+export const ETIQUETA_CAMBIADA_MS = 300;
 /** El cartel cuelga del `body`, fuera de `#root`: React no lo toca. */
 export const ID_CARTEL = 'ventana-rota';
 
@@ -230,13 +253,22 @@ export function rehacerElArbol(w: Window = window): void {
   }
 }
 
+/** La etiqueta sin `interactive-widget`, que es quien deja el alto en cero. */
+export const sinTecladoQueEncoja = (contenido: string): string =>
+  contenido
+    .split(',')
+    .map((x) => x.trim())
+    .filter((x) => x && !/^interactive-widget\s*=/i.test(x))
+    .join(', ');
+
 /**
  * El empujón. De lo más suave a lo menos:
  *
  *  1. Soltar el campo que tuviera el foco, que es lo que retira el teclado.
  *  2. Subir del todo, por si la ventana quedó corrida fuera del documento.
- *  3. Tocar la etiqueta `viewport` y devolverla: es lo que obliga a WebKit a
- *     recalcular la ventana desde cero.
+ *  3. Pedir en la etiqueta `viewport` que el teclado no cuente para el alto
+ *     (`overlays-content`) y devolverla. Cambiar ese valor es lo que hace a
+ *     WebKit volver a mandar el tamaño de la ventana, y sin teclado de por medio.
  *  4. Pedir una maquetación de verdad leyendo `offsetHeight`.
  *  5. En el segundo intento, que es el último, rehacer el árbol entero.
  *
@@ -255,13 +287,11 @@ export function empujarLaVentana(w: Window = window, intento = 1): void {
   try {
     const meta = d.querySelector('meta[name="viewport"]');
     if (meta) {
-      const original = meta.getAttribute('content') ?? '';
-      meta.setAttribute('content', `${original}, minimum-scale=1.0`);
-      // Volver en el siguiente fotograma: los dos cambios cuentan, y la
-      // etiqueta se queda como estaba en index.html.
-      w.requestAnimationFrame(() => {
+      const original = sinTecladoQueEncoja(meta.getAttribute('content') ?? '');
+      meta.setAttribute('content', `${original}, interactive-widget=overlays-content`);
+      w.setTimeout(() => {
         try { meta.setAttribute('content', original); } catch { /* ya no está */ }
-      });
+      }, ETIQUETA_CAMBIADA_MS);
     }
   } catch { /* sin etiqueta viewport */ }
 

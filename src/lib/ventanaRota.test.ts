@@ -3,6 +3,7 @@
  * una ventana de -62px de alto, con la pantalla intacta a la vista y ni un
  * toque que llegue a ningún sitio.
  */
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   medir,
@@ -18,6 +19,7 @@ import {
   INTENTOS_MAXIMOS,
   AVISAR_CADA_MS,
   ID_CARTEL,
+  ETIQUETA_CAMBIADA_MS,
 } from './ventanaRota';
 
 vi.mock('@/lib/diario', () => ({ anotar: vi.fn() }));
@@ -87,17 +89,37 @@ describe('empujarLaVentana', () => {
     expect(document.activeElement).not.toBe(campo);
   });
 
-  it('toca la etiqueta viewport y la devuelve como estaba', async () => {
-    const meta = crearVentana();
-    const original = meta.getAttribute('content');
+  it('pide que el teclado no cuente, y devuelve la etiqueta', () => {
+    vi.useFakeTimers();
+    try {
+      const meta = crearVentana();
+      const original = meta.getAttribute('content');
 
-    empujarLaVentana(window);
-    // Durante el empujón la etiqueta ha cambiado: es lo que obliga a
-    // recalcular. Lo que importa es que vuelva.
-    expect(meta.getAttribute('content')).not.toBe(original);
+      empujarLaVentana(window);
+      expect(meta.getAttribute('content')).toContain('interactive-widget=overlays-content');
 
-    await new Promise((r) => requestAnimationFrame(() => r(null)));
-    expect(meta.getAttribute('content')).toBe(original);
+      // Un fotograma después sigue cambiada: si no, iOS no llega a verlo.
+      vi.advanceTimersByTime(50);
+      expect(meta.getAttribute('content')).not.toBe(original);
+
+      vi.advanceTimersByTime(ETIQUETA_CAMBIADA_MS);
+      expect(meta.getAttribute('content')).toBe(original);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('no devuelve nunca resizes-content, que es quien rompe la ventana', () => {
+    vi.useFakeTimers();
+    try {
+      const meta = crearVentana();
+      meta.setAttribute('content', 'width=device-width, interactive-widget=resizes-content');
+      empujarLaVentana(window);
+      vi.advanceTimersByTime(ETIQUETA_CAMBIADA_MS);
+      expect(meta.getAttribute('content')).toBe('width=device-width');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('no revienta si no hay etiqueta viewport ni foco', () => {
@@ -127,6 +149,7 @@ describe('vigilarVentanaRota', () => {
       removeEventListener: vi.fn(),
       scrollTo: vi.fn(),
       requestAnimationFrame: vi.fn(),
+      setTimeout: globalThis.setTimeout.bind(globalThis),
     };
     return w as unknown as Window & { innerHeight: number; scrollTo: ReturnType<typeof vi.fn> };
   };
@@ -269,6 +292,7 @@ describe('los intentos, de principio a fin', () => {
       removeEventListener: vi.fn(),
       scrollTo: vi.fn(),
       requestAnimationFrame: vi.fn(),
+      setTimeout: globalThis.setTimeout.bind(globalThis),
     };
     return w as unknown as Window & {
       innerHeight: number;
@@ -341,6 +365,7 @@ describe('el caso del 21/12: la app oculta no se mide', () => {
       removeEventListener: vi.fn(),
       scrollTo: vi.fn(),
       requestAnimationFrame: vi.fn(),
+      setTimeout: globalThis.setTimeout.bind(globalThis),
     };
     return w as unknown as Window & {
       innerHeight: number;
@@ -542,5 +567,30 @@ describe('el caso del 25/12: ni reinicios ni silencio', () => {
     const c = document.getElementById(ID_CARTEL)!;
     expect(c.style.height).toBe('956px');
     expect(c.style.width).toBe('440px');
+  });
+});
+
+describe('index.html: la etiqueta que rompía la ventana', () => {
+  const html = readFileSync('index.html', 'utf8');
+  const etiqueta = /<meta name="viewport" content="([^"]*)"/.exec(html)![1];
+  const guion = /<script>\s*(try \{\s*if \(\/Android[\s\S]*?)<\/script>/.exec(html)![1];
+
+  const conMovil = (ua: string) => {
+    const meta = document.createElement('meta');
+    meta.setAttribute('name', 'viewport');
+    meta.setAttribute('content', etiqueta);
+    document.head.appendChild(meta);
+    new Function('navigator', 'document', guion)({ userAgent: ua }, document);
+    const queda = meta.getAttribute('content');
+    meta.remove();
+    return queda;
+  };
+
+  it('en iPhone el teclado no toca el alto de la app', () => {
+    expect(conMovil('Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)')).not.toContain('interactive-widget');
+  });
+
+  it('en Android sigue como estaba', () => {
+    expect(conMovil('Mozilla/5.0 (Linux; Android 10; K)')).toContain('interactive-widget=resizes-content');
   });
 });

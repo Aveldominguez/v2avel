@@ -2,11 +2,26 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <!-- interactive-widget: al abrirse el teclado se redimensiona la maquetación
-         en lugar de tapar la página. Evita en Android el mismo descuadre de las
-         barras inferiores que en iPhone se corrige con posiciones pegajosas.
-         iOS todavía lo ignora, así que no sustituye a aquello. -->
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content" />
+    <!-- OJO: aquí NO va interactive-widget=resizes-content.
+
+         Pide que el teclado encoja la página entera. Safari lo ignoró hasta
+         iOS 27.3 (14/12/2026) y desde entonces lo cumple: calcula el alto como
+         max(0, borde de arriba del teclado - margen). Si le llega un teclado
+         que ocupa toda la pantalla, el alto de la app queda en CERO: se ve
+         pero ningún toque aterriza, y recargar no lo arregla porque el dato
+         lo guarda WebKit fuera de la página. Ver src/lib/ventanaRota.ts.
+
+         En Android sí hace falta (barras de abajo con el teclado abierto), así
+         que se añade sólo allí, justo debajo. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <script>
+      try {
+        if (/Android/i.test(navigator.userAgent)) {
+          var mv = document.querySelector('meta[name="viewport"]');
+          mv.setAttribute('content', mv.getAttribute('content') + ', interactive-widget=resizes-content');
+        }
+      } catch (e) {}
+    </script>
     <title>Control rampa</title>
     <meta name="description" content="Control de horas">
     <link rel="manifest" href="/manifest.json">
